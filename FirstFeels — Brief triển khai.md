@@ -1,14 +1,14 @@
-# FirstFeels — Brief triển khai v1
+# FirstFeels — Kế hoạch triển khai v1
 
-> Cập nhật 2026-12-02: brief này đã được chỉnh cho khớp với bản demo hiện tại — bản demo "gom điểm mạnh" của các bản Út/Grok/Claude/GPT/Gemini/Manus (file "FirstFeels — Demo giao diện.html" cùng thư mục Drive này là bản chuẩn để đối chiếu giao diện).
+> Bản kế hoạch mình ghi lại ngày 2026-12-02, trước khi bắt tay vào làm.
 
 ## 1. Tổng quan
 
 - **Tên app:** FirstFeels — "Ghi lại cảm giác lần đầu của bạn."
 - **Ý tưởng cốt lõi:** Khi đã hiểu/quen một việc rồi, người ta không còn nhớ nổi cảm giác lúc mình chưa hiểu nó. FirstFeels cho người dùng "đóng băng" cảm giác lần đầu đó (trước khi trải qua mình tưởng tượng sao, trải qua rồi cảm giác thật thế nào), hẹn ngày quay lại viết tiếp cảm giác "sau khi đã quen", tạo thành cặp Trước/Sau. Đây là điểm khác biệt chính, mọi tính năng khác xoay quanh nó.
-- **Đối tượng:** Nghĩa dùng cho bản thân trước; kiến trúc đa người dùng ngay từ đầu để sau này người khác tham gia được mà không phải làm lại.
-- **Giao diện chuẩn:** bám theo bản demo hiện tại (file "FirstFeels — Demo giao diện.html" cùng thư mục Drive; mô tả bằng chữ ở file "FirstFeels — Miêu tả giao diện"). Mobile-first, tiếng Việt.
-- **Phong cách hình ảnh (theo bản demo hiện tại):** nền kem, thẻ pastel bo tròn mềm, tiêu đề lớn dùng font serif (Lora), điểm nhấn màu đất nung, giọng văn ấm áp, chậm rãi — cảm giác "sống chậm", không phán xét.
+- **Đối tượng:** Mình dùng cho bản thân trước; kiến trúc đa người dùng ngay từ đầu để sau này người khác tham gia được mà không phải làm lại.
+- **Giao diện chuẩn:** bám theo bản demo giao diện mình đã chốt. Mobile-first, tiếng Việt.
+- **Phong cách hình ảnh:** nền kem, thẻ pastel bo tròn mềm, tiêu đề lớn dùng font serif (Lora), điểm nhấn màu đất nung, giọng văn ấm áp, chậm rãi — cảm giác "sống chậm", không phán xét.
 
 ## 2. Công nghệ
 
@@ -52,11 +52,11 @@ Thanh điều hướng cố định ở dưới, 4 mục: **Cảm xúc** (mục 
 ### 3.4. Mục Chia sẻ (thư viện kinh nghiệm)
 
 - Hiển thị các thẻ "Lần đầu" của mọi người dùng **đã bật công tắc chia sẻ**; thẻ bật chia sẻ là tự xuất hiện trong thư viện. Có chip lọc theo chủ đề.
-- Cách trình bày mỗi thẻ trong thư viện (theo bản demo hiện tại): hai khối tách riêng "Trước đó tưởng" và "Thật ra cảm giác là", kèm mức độ lạ dạng % và số tim.
+- Cách trình bày mỗi thẻ trong thư viện: hai khối tách riêng "Trước đó tưởng" và "Thật ra cảm giác là", kèm mức độ lạ dạng % và số tim.
 - Thả tim (mỗi tài khoản 1 lần/thẻ) và **trả lời tự do**: dưới mỗi thẻ có khung trả lời, người đọc gõ nội dung tự do để rep người đăng; các câu trả lời hiện ngay dưới thẻ và người đăng xem được hết. Chưa có follow, chưa có feed cá nhân hóa, chưa có nhắn tin riêng (DM).
 - Không hiển thị dữ liệu nhật ký hay chi tiêu của bất kỳ ai trong mục này.
 
-## 4. Mô hình dữ liệu (gợi ý)
+## 4. Mô hình dữ liệu (dự kiến)
 
 - **User:** email, passwordHash, displayName, createdAt.
 - **FeelingCard:** userId, title (việc gì lần đầu), imagined (trước đó tưởng...), actualFeeling (thật ra cảm giác...), strangeLevel (0–100, phần trăm độ lạ), topic, followUpDate, afterFeeling (phần Sau, có thể trống), afterStrangeLevel (0–100), shared (boolean, mặc định false), likes (danh sách userId), createdAt.
@@ -77,7 +77,7 @@ Thanh điều hướng cố định ở dưới, 4 mục: **Cảm xúc** (mục 
 - Thông báo đẩy (push) — nhắc viết phần Sau hiển thị trong app là đủ cho v1.
 - Đăng nhập bằng Google/mạng xã hội.
 
-## 7. Thứ tự làm gợi ý
+## 7. Thứ tự làm dự kiến
 
 1. Khung app + tài khoản (đăng ký/đăng nhập) + thanh điều hướng 4 mục.
 2. Mục Cảm xúc: tạo thẻ, Album Trước/Sau, viết phần Sau, đường cong, "Ngày này năm trước".
@@ -88,5 +88,5 @@ Thanh điều hướng cố định ở dưới, 4 mục: **Cảm xúc** (mục 
 
 ## 8. Các bản tiếp theo
 
-- **v2:** xem file riêng "FirstFeels — Brief v2.md" cùng thư mục.
-- **v3:** xem file riêng "FirstFeels — Brief v3.md" cùng thư mục.
+- **v2:** xem file riêng "FirstFeels — Brief v2.md".
+- **v3:** xem file riêng "FirstFeels — Brief v3.md".

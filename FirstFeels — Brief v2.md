@@ -1,6 +1,6 @@
-# FirstFeels — Brief v2
+# FirstFeels — Kế hoạch v2
 
-> Tiếp nối "FirstFeels — Brief triển khai.md" (v1). Nghĩa chốt giữ nguyên gói v2 này ngày 2026-12-02. Chỉ làm v2 sau khi v1 chạy ổn.
+> Tiếp nối "FirstFeels — Brief triển khai.md" (v1). Mình chốt gói v2 này ngày 2026-12-02. Chỉ làm v2 sau khi v1 chạy ổn.
 
 1. **Thông báo:** nhắc khi thẻ tới hạn viết phần Sau; báo khi có người trả lời hoặc thả tim thẻ mình đã chia sẻ.
 2. **An toàn dữ liệu:** xuất toàn bộ dữ liệu cá nhân (thẻ cảm xúc + nhật kí) ra file để tải về; ghi offline trước, đồng bộ sau khi có mạng.

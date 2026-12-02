@@ -1,6 +1,6 @@
-# FirstFeels — Brief v3
+# FirstFeels — Kế hoạch v3
 
-> Tiếp nối "FirstFeels — Brief triển khai.md" (v1) và "FirstFeels — Brief v2.md". Nghĩa chốt giữ nguyên gói v3 này ngày 2026-12-02. Bản "mở ra ngoài", chỉ làm sau khi v1 chạy ổn và v2 đã xong.
+> Tiếp nối "FirstFeels — Brief triển khai.md" (v1) và "FirstFeels — Brief v2.md". Mình chốt gói v3 này ngày 2026-12-02. Bản "mở ra ngoài", chỉ làm sau khi v1 chạy ổn và v2 đã xong.
 
 1. **Vòng tròn riêng tư:** ngoài 2 nấc riêng tư/công khai của v1, thẻ có thể chia sẻ cho một nhóm nhỏ do người dùng chọn (bạn thân, gia đình).
 2. **Follow nhẹ:** theo dõi người mình thích đọc trong thư viện; có thẻ mới của họ thì báo. Không feed thuật toán, không bảng xếp hạng. DM vẫn không làm — giữ app yên tĩnh.
