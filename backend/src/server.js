@@ -1,0 +1,77 @@
+import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
+import express from "express";
+import cors from "cors";
+import { connectDB } from "./config/db.js";
+import { getJwtSecret } from "./middleware/auth.js";
+import authRouter from "./routes/authRouters.js";
+import feelingsRouter from "./routes/feelingsRouters.js";
+import moneyRouter from "./routes/moneyRouters.js";
+import diaryRouter from "./routes/diaryRouters.js";
+import shareRouter from "./routes/shareRouters.js";
+import notificationsRouter from "./routes/notificationsRouters.js";
+import circlesRouter from "./routes/circlesRouters.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
+
+if (!getJwtSecret()) {
+  console.error("LỖI CẤU HÌNH: Thiếu biến môi trường JWT_SECRET.");
+  if (!process.env.VERCEL) {
+    process.exit(1);
+  }
+}
+
+const PORT = process.env.PORT || 5001;
+const app = express();
+
+app.use(express.json({ limit: "12mb" }));
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL
+      ? process.env.CLIENT_URL.split(",").map((s) => s.trim())
+      : true,
+    credentials: true,
+  })
+);
+
+app.use(async (req, res, next) => {
+  const connected = await connectDB();
+  const uriConfigured = Boolean(
+    (process.env.MONGO_URI || process.env.MONGODB_CONNECTIONSTRING || "").trim()
+  );
+  if (!connected && uriConfigured) {
+    return res
+      .status(503)
+      .json({ message: "Không kết nối được cơ sở dữ liệu MongoDB, vui lòng thử lại." });
+  }
+  next();
+});
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    ok: true,
+    app: "FirstFeels",
+    mode: (process.env.MONGO_URI || "").trim() ? "mongodb" : "in-memory",
+  });
+});
+
+app.use("/api/auth", authRouter);
+app.use("/api/feelings", feelingsRouter);
+app.use("/api/money", moneyRouter);
+app.use("/api/diary", diaryRouter);
+app.use("/api/share", shareRouter);
+app.use("/api/notifications", notificationsRouter);
+app.use("/api/circles", circlesRouter);
+
+if (!process.env.VERCEL) {
+  connectDB().then(() => {
+    app.listen(PORT, () => {
+      console.log(`[FirstFeels] Backend đang chạy tại http://localhost:${PORT}`);
+    });
+  });
+}
+
+export default app;

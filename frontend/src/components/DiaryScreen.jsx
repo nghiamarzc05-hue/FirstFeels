@@ -1,0 +1,425 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import api from "@/lib/axios";
+import { enqueueOfflineItem } from "@/lib/offlineQueue";
+import {
+  compressImageFile,
+  formatShortDate,
+  toLocalDateString,
+} from "@/lib/utils";
+
+export function DiaryScreen({ showToast }) {
+  const [entries, setEntries] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const [date, setDate] = useState(() => toLocalDateString());
+  const [title, setTitle] = useState("");
+  const [mood, setMood] = useState("");
+  const [content, setContent] = useState("");
+  const [photos, setPhotos] = useState([]);
+  const [photoUrlInput, setPhotoUrlInput] = useState("");
+  const [showUrlBox, setShowUrlBox] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const fileInputRef = useRef(null);
+
+  const fetchDiary = useCallback(async () => {
+    try {
+      const res = await api.get("/diary");
+      setEntries(res.data.entries || []);
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không tải được nhật kí");
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    fetchDiary();
+  }, [fetchDiary]);
+
+  const existingForDate = entries.find((e) => e.date === date);
+
+  const loadEntryIntoForm = (entry) => {
+    setDate(entry.date);
+    setTitle(entry.title || "");
+    setMood(entry.mood || "");
+    setContent(entry.content || "");
+    setPhotos(Array.isArray(entry.photos) ? entry.photos : []);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleDateChange = (nextDate) => {
+    setDate(nextDate);
+    const match = entries.find((e) => e.date === nextDate);
+    if (match) {
+      setTitle(match.title || "");
+      setMood(match.mood || "");
+      setContent(match.content || "");
+      setPhotos(Array.isArray(match.photos) ? match.photos : []);
+    } else {
+      setTitle("");
+      setMood("");
+      setContent("");
+      setPhotos([]);
+    }
+  };
+
+  const handleFilesSelected = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+
+    const remaining = 4 - photos.length;
+    if (remaining <= 0) {
+      showToast("Mỗi bài nhật kí đính kèm tối đa 4 tấm ảnh nha");
+      return;
+    }
+
+    try {
+      const toProcess = files.slice(0, remaining);
+      const compressed = await Promise.all(
+        toProcess.map((f) => compressImageFile(f))
+      );
+      setPhotos((prev) => [...prev, ...compressed].slice(0, 4));
+    } catch (err) {
+      showToast(err.message || "Không xử lý được ảnh");
+    }
+  };
+
+  const handleAddPhotoUrl = () => {
+    const url = photoUrlInput.trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url) && !url.startsWith("data:image/")) {
+      showToast("URL ảnh cần bắt đầu bằng http:// hoặc https://");
+      return;
+    }
+    if (photos.length >= 4) {
+      showToast("Tối đa 4 ảnh mỗi bài nhật kí");
+      return;
+    }
+    setPhotos((prev) => [...prev, url]);
+    setPhotoUrlInput("");
+    setShowUrlBox(false);
+  };
+
+  const handleRemovePhoto = (index) => {
+    setPhotos((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!content.trim()) {
+      showToast("Viết vài dòng cho ngày hôm nay trước nha");
+      return;
+    }
+
+    const payload = {
+      date,
+      title: title.trim(),
+      mood: mood.trim(),
+      content: content.trim(),
+      photos,
+    };
+
+    if (!navigator.onLine) {
+      enqueueOfflineItem({ kind: "diary", payload });
+      setTitle("");
+      setMood("");
+      setContent("");
+      setPhotos([]);
+      showToast("Đang offline — đã lưu tạm nhật kí, sẽ tự đồng bộ khi có mạng");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await api.post("/diary", payload);
+
+      showToast(
+        res.data.updated
+          ? `Đã cập nhật bài nhật kí ngày ${formatShortDate(date)}`
+          : "Đã lưu bài nhật kí mới"
+      );
+
+      if (!res.data.updated) {
+        setTitle("");
+        setMood("");
+        setContent("");
+        setPhotos([]);
+      }
+      fetchDiary();
+    } catch (err) {
+      if (!err.response) {
+        enqueueOfflineItem({ kind: "diary", payload });
+        setTitle("");
+        setMood("");
+        setContent("");
+        setPhotos([]);
+        showToast("Mất kết nối — đã lưu tạm nhật kí offline");
+      } else {
+        showToast(err.response?.data?.message || "Không lưu được bài nhật kí");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm("Bạn muốn xoá bài nhật kí này?")) return;
+    try {
+      await api.delete(`/diary/${id}`);
+      showToast("Đã xoá bài nhật kí");
+      fetchDiary();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không xoá được bài nhật kí");
+    }
+  };
+
+  return (
+    <section aria-label="Mục Nhật kí">
+      <div className="greeting">
+        <h1>Nhật kí</h1>
+        <p>Mỗi ngày một bài — kể lại chuyện trong ngày, kèm vài tấm ảnh.</p>
+      </div>
+
+      <section
+        className="card"
+        aria-label="Viết hoặc sửa bài nhật kí"
+        style={{ marginTop: 14 }}
+      >
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="mini-form" style={{ marginBottom: 12 }}>
+            <div>
+              <label htmlFor="d-date">Ngày ghi</label>
+              <input
+                type="date"
+                id="d-date"
+                value={date}
+                onChange={(e) => handleDateChange(e.target.value)}
+              />
+            </div>
+            <div>
+              <label htmlFor="d-mood">Tâm trạng (tuỳ chọn)</label>
+              <input
+                type="text"
+                id="d-mood"
+                placeholder="ấm bụng, vui vẻ…"
+                value={mood}
+                onChange={(e) => setMood(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {existingForDate && (
+            <div
+              style={{
+                background: "var(--amber-soft)",
+                borderRadius: 10,
+                padding: "8px 12px",
+                fontSize: 12.5,
+                marginBottom: 12,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
+              <span>
+                Ngày {formatShortDate(date)} đã có bài viết — bấm Lưu sẽ cập nhật
+                bài này.
+              </span>
+              <button
+                type="button"
+                className="btn-subtle"
+                onClick={() => loadEntryIntoForm(existingForDate)}
+              >
+                Nạp lại bài cũ
+              </button>
+            </div>
+          )}
+
+          <div className="field">
+            <label htmlFor="d-title">
+              Tiêu đề ngắn <span className="opt">(tuỳ chọn)</span>
+            </label>
+            <input
+              type="text"
+              id="d-title"
+              placeholder="Ví dụ: Nấu được nồi canh miso đầu tiên ra hồn…"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="d-text">Hôm nay của bạn thế nào?</label>
+            <textarea
+              id="d-text"
+              placeholder="Viết vài dòng cho ngày hôm nay…"
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+            />
+          </div>
+
+          {photos.length > 0 && (
+            <div className="photo-preview-row">
+              {photos.map((src, idx) => (
+                <div className="photo-thumb" key={idx}>
+                  <img src={src} alt={`Ảnh đính kèm ${idx + 1}`} />
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePhoto(idx)}
+                    aria-label="Xoá ảnh này"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {showUrlBox && (
+            <div
+              style={{
+                display: "flex",
+                gap: 8,
+                marginBottom: 12,
+              }}
+            >
+              <input
+                type="text"
+                placeholder="Dán URL ảnh (https://...)"
+                value={photoUrlInput}
+                onChange={(e) => setPhotoUrlInput(e.target.value)}
+                style={{
+                  flex: 1,
+                  border: "1px solid var(--line)",
+                  borderRadius: 10,
+                  padding: "8px 12px",
+                  background: "var(--surface-2)",
+                }}
+              />
+              <button
+                type="button"
+                className="btn-subtle"
+                onClick={handleAddPhotoUrl}
+              >
+                Đính kèm
+              </button>
+            </div>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={handleFilesSelected}
+          />
+
+          <div
+            className="actions"
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+            }}
+          >
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="btn-subtle"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                + Chọn ảnh ({photos.length}/4)
+              </button>
+              <button
+                type="button"
+                className="btn-subtle"
+                onClick={() => setShowUrlBox((v) => !v)}
+              >
+                + Link ảnh
+              </button>
+            </div>
+
+            <button type="submit" className="btn" disabled={saving}>
+              {saving
+                ? "Đang lưu…"
+                : existingForDate
+                ? "Cập nhật bài ngày này"
+                : "Lưu bài nhật kí"}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <div className="section-title">
+        <h2>Các ngày đã viết</h2>
+        <span className="hint">{entries.length} bài nhật kí</span>
+      </div>
+
+      {loading ? (
+        <div className="card empty-state">Đang tải nhật kí…</div>
+      ) : entries.length === 0 ? (
+        <div className="card empty-state">
+          Chưa có bài nhật kí nào. Viết vài dòng giữ lại câu chuyện hôm nay nhé.
+        </div>
+      ) : (
+        <div id="diaryList">
+          {entries.map((entry) => (
+            <article className="card diary-entry" key={entry._id}>
+              <div className="row-top">
+                <span className="meta">Ngày {formatShortDate(entry.date)}</span>
+                {entry.mood && (
+                  <span className="mood">Tâm trạng: {entry.mood}</span>
+                )}
+              </div>
+
+              {entry.photos && entry.photos.length > 0 && (
+                <div className="diary-photos">
+                  {entry.photos.map((src, i) => (
+                    <img
+                      key={i}
+                      src={src}
+                      alt={entry.title || `Ảnh nhật kí ngày ${entry.date}`}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {entry.title && <h3>{entry.title}</h3>}
+              <p>{entry.content}</p>
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  gap: 8,
+                  marginTop: 12,
+                }}
+              >
+                <button
+                  type="button"
+                  className="btn-subtle"
+                  onClick={() => loadEntryIntoForm(entry)}
+                >
+                  Sửa bài
+                </button>
+                <button
+                  type="button"
+                  className="icon-del-btn"
+                  onClick={() => handleDelete(entry._id)}
+                >
+                  Xoá
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

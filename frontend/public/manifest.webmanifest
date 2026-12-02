@@ -1,0 +1,27 @@
+{
+  "name": "FirstFeels — Ghi lại cảm giác lần đầu của bạn",
+  "short_name": "FirstFeels",
+  "description": "Ghi lại cảm giác lần đầu trải nghiệm một việc trước khi cảm giác đó bị quên mất.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3ede3",
+  "theme_color": "#cf4517",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Ghi nhanh lần đầu",
+      "short_name": "Ghi nhanh",
+      "description": "Đóng băng cảm giác lần đầu ngay lúc còn tươi",
+      "url": "/?quick=1",
+      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    }
+  ]
+}

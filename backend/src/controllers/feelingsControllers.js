@@ -1,0 +1,700 @@
+import crypto from "crypto";
+import mongoose from "mongoose";
+import FeelingCard from "../models/FeelingCard.js";
+import CardReply from "../models/CardReply.js";
+import Follow from "../models/Follow.js";
+import { isMongoConnected } from "../config/db.js";
+import { getMemoryStore, saveMemoryStore } from "../config/memoryStore.js";
+import { findUserByIdAnyMode } from "./authControllers.js";
+import { pushNotification } from "./notificationsControllers.js";
+
+const clampPercent = (val, fallback = 50) => {
+  const n = Number(val);
+  if (Number.isNaN(n)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(n)));
+};
+
+const MAX_CARD_PHOTOS = 4;
+
+const sanitizeCardPhotos = (rawPhotos) => {
+  if (!Array.isArray(rawPhotos)) return [];
+  return rawPhotos
+    .map((p) => (typeof p === "string" ? p.trim() : ""))
+    .filter((p) => p.startsWith("data:image/") || /^https?:\/\//i.test(p))
+    .slice(0, MAX_CARD_PHOTOS);
+};
+
+const computeFollowUpDate = (preset, customDate) => {
+  const now = new Date();
+  if (preset === "custom" && customDate) {
+    const parsed = new Date(customDate);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  if (preset === "today") {
+    return now;
+  }
+  const result = new Date(now);
+  switch (preset) {
+    case "1w":
+      result.setDate(result.getDate() + 7);
+      break;
+    case "2w":
+      result.setDate(result.getDate() + 14);
+      break;
+    case "3m":
+      result.setMonth(result.getMonth() + 3);
+      break;
+    case "1m":
+    default:
+      result.setMonth(result.getMonth() + 1);
+      break;
+  }
+  return result;
+};
+
+const isCardDue = (card) => {
+  if (card.afterFeeling && String(card.afterFeeling).trim()) return false;
+  const endOfToday = new Date();
+  endOfToday.setHours(23, 59, 59, 999);
+  return new Date(card.followUpDate) <= endOfToday;
+};
+
+const notifyFollowersOnNewSharedCard = async (authorId, card) => {
+  try {
+    let followerIds = [];
+    if (isMongoConnected()) {
+      const follows = await Follow.find({ followingId: authorId })
+        .select("followerId")
+        .lean();
+      followerIds = follows.map((f) => String(f.followerId));
+    } else {
+      const store = getMemoryStore();
+      followerIds = (store.follows || [])
+        .filter((f) => String(f.followingId) === String(authorId))
+        .map((f) => String(f.followerId));
+    }
+    if (followerIds.length === 0) return;
+
+    const author = await findUserByIdAnyMode(authorId);
+    const authorName = author?.displayName || "Người bạn theo dõi";
+    await Promise.all(
+      followerIds.map((fid) =>
+        pushNotification({
+          userId: fid,
+          type: "new_shared_card",
+          cardId: card._id,
+          actorId: authorId,
+          actorName: authorName,
+          cardTitle: card.title,
+          message: `${authorName} vừa chia sẻ một lần đầu mới: “${card.title}”.`,
+        })
+      )
+    );
+  } catch (err) {
+    console.warn("Lỗi thông báo follower:", err.message);
+  }
+};
+
+export const serializeFeelingCard = (card, currentUserId) => {
+  const likes = Array.isArray(card.likes) ? card.likes.map(String) : [];
+  const visibility =
+    card.visibility || (card.shared ? "public" : "private");
+  return {
+    _id: String(card._id),
+    userId: String(card.userId),
+    title: card.title,
+    imagined: card.imagined,
+    actualFeeling: card.actualFeeling || "",
+    strangeLevel: clampPercent(card.strangeLevel, 50),
+    topic: card.topic || "",
+    followUpDate: card.followUpDate,
+    afterFeeling: card.afterFeeling || "",
+    afterStrangeLevel:
+      card.afterStrangeLevel === null || card.afterStrangeLevel === undefined
+        ? null
+        : clampPercent(card.afterStrangeLevel, 30),
+    afterAt: card.afterAt || null,
+    shared: Boolean(card.shared || visibility === "public"),
+    visibility,
+    circleIds: Array.isArray(card.circleIds) ? card.circleIds.map(String) : [],
+    sharedAt: card.sharedAt || null,
+    likesCount: likes.length,
+    likedByMe: currentUserId ? likes.includes(String(currentUserId)) : false,
+    photos: Array.isArray(card.photos) ? card.photos : [],
+    isDue: isCardDue(card),
+    createdAt: card.createdAt,
+    updatedAt: card.updatedAt,
+  };
+};
+
+const buildEmotionCurve = (cards) => {
+  const now = new Date();
+  const currentDay = now.getDay();
+  const mondayOffset = currentDay === 0 ? 6 : currentDay - 1;
+  const startOfThisWeek = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - mondayOffset,
+    0,
+    0,
+    0,
+    0
+  );
+
+  const weeks = [];
+  for (let i = 3; i >= 0; i -= 1) {
+    const start = new Date(startOfThisWeek);
+    start.setDate(start.getDate() - i * 7);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 7);
+
+    const inWeek = cards.filter((c) => {
+      const t = new Date(c.createdAt).getTime();
+      return t >= start.getTime() && t < end.getTime();
+    });
+
+    const count = inWeek.length;
+    const avgStrange =
+      count > 0
+        ? Math.round(
+            inWeek.reduce((sum, c) => sum + clampPercent(c.strangeLevel, 50), 0) /
+              count
+          )
+        : null;
+
+    const label =
+      i === 0 ? "Tuần này" : `Tuần ${start.getDate()}/${start.getMonth() + 1}`;
+
+    weeks.push({
+      label,
+      startDate: start.toISOString(),
+      count,
+      avgStrange,
+    });
+  }
+
+  // Biểu đồ theo 6 tháng gần nhất
+  const monthly = [];
+  for (let i = 5; i >= 0; i -= 1) {
+    const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
+    const inMonth = cards.filter((c) => {
+      const t = new Date(c.createdAt).getTime();
+      return t >= start.getTime() && t < end.getTime();
+    });
+    const count = inMonth.length;
+    const avgStrange =
+      count > 0
+        ? Math.round(
+            inMonth.reduce((sum, c) => sum + clampPercent(c.strangeLevel, 50), 0) /
+              count
+          )
+        : null;
+    monthly.push({
+      label: `T${start.getMonth() + 1}`,
+      count,
+      avgStrange,
+    });
+  }
+
+  // Độ lạ trung bình theo từng chủ đề
+  const topicMap = new Map();
+  for (const c of cards) {
+    const topicName = (c.topic || "").trim() || "Chưa gắn chủ đề";
+    if (!topicMap.has(topicName)) {
+      topicMap.set(topicName, { sumBefore: 0, sumAfter: 0, afterCount: 0, count: 0 });
+    }
+    const entry = topicMap.get(topicName);
+    entry.count += 1;
+    entry.sumBefore += clampPercent(c.strangeLevel, 50);
+    if (c.afterStrangeLevel !== null && c.afterStrangeLevel !== undefined) {
+      entry.sumAfter += clampPercent(c.afterStrangeLevel, 30);
+      entry.afterCount += 1;
+    }
+  }
+  const byTopic = Array.from(topicMap.entries())
+    .map(([topic, s]) => ({
+      topic,
+      count: s.count,
+      avgStrange: Math.round(s.sumBefore / s.count),
+      avgAfterStrange: s.afterCount > 0 ? Math.round(s.sumAfter / s.afterCount) : null,
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthCount = cards.filter(
+    (c) => new Date(c.createdAt) >= startOfMonth
+  ).length;
+
+  return { weeks, monthly, byTopic, monthCount };
+};
+
+const findOnThisDays = (cards) => {
+  const now = new Date();
+  const curMonth = now.getMonth();
+  const curDate = now.getDate();
+  const curYear = now.getFullYear();
+
+  const matches = cards.filter((c) => {
+    const d = new Date(c.createdAt);
+    return (
+      d.getFullYear() < curYear &&
+      d.getMonth() === curMonth &&
+      d.getDate() === curDate
+    );
+  });
+
+  matches.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  return matches;
+};
+
+export const getMyFeelings = async (req, res) => {
+  try {
+    const topicFilter = (req.query.topic || "").trim();
+    let rawCards = [];
+
+    if (isMongoConnected()) {
+      rawCards = await FeelingCard.find({ userId: req.userId })
+        .sort({ createdAt: -1 })
+        .lean();
+    } else {
+      const { feelingCards } = getMemoryStore();
+      rawCards = feelingCards
+        .filter((c) => String(c.userId) === String(req.userId))
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    }
+
+    const onThisDayList = findOnThisDays(rawCards);
+    const curve = buildEmotionCurve(rawCards);
+
+    const filtered =
+      topicFilter && topicFilter !== "Tất cả"
+        ? rawCards.filter((c) => c.topic === topicFilter)
+        : rawCards;
+
+    return res.status(200).json({
+      cards: filtered.map((c) => serializeFeelingCard(c, req.userId)),
+      allCount: rawCards.length,
+      onThisDay: onThisDayList[0]
+        ? serializeFeelingCard(onThisDayList[0], req.userId)
+        : null,
+      onThisDays: onThisDayList.map((c) => serializeFeelingCard(c, req.userId)),
+      curve,
+    });
+  } catch (error) {
+    console.error("Lỗi getMyFeelings:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi tải danh sách thẻ cảm xúc." });
+  }
+};
+
+export const createFeelingCard = async (req, res) => {
+  try {
+    const title = String(req.body?.title || "").trim();
+    const imagined = String(req.body?.imagined || "").trim();
+    const actualFeeling = String(req.body?.actualFeeling || "").trim();
+    const strangeLevel = clampPercent(req.body?.strangeLevel, 80);
+    const reqVisibility = req.body?.visibility;
+    const shared =
+      reqVisibility === "public" ||
+      (reqVisibility === undefined && Boolean(req.body?.shared));
+    const visibility =
+      reqVisibility === "circle"
+        ? "circle"
+        : shared
+        ? "public"
+        : "private";
+    const circleIds =
+      visibility === "circle" && Array.isArray(req.body?.circleIds)
+        ? req.body.circleIds.map(String)
+        : [];
+    const rawTopic = String(req.body?.topic || "").trim();
+    const topic =
+      visibility !== "private" ? rawTopic || "Khác" : rawTopic || "";
+    const remindPreset = String(req.body?.remindPreset || "1m");
+    const followUpDate = computeFollowUpDate(remindPreset, req.body?.followUpDate);
+    const photos = sanitizeCardPhotos(req.body?.photos);
+
+    if (!title) {
+      return res
+        .status(400)
+        .json({ message: "Vui lòng điền “Việc gì lần đầu?”." });
+    }
+    if (!imagined) {
+      return res
+        .status(400)
+        .json({ message: "Vui lòng điền “Trước đó mình tưởng nó sẽ…”." });
+    }
+
+    const now = new Date();
+
+    if (isMongoConnected()) {
+      const created = await FeelingCard.create({
+        userId: req.userId,
+        title,
+        imagined,
+        actualFeeling,
+        strangeLevel,
+        topic,
+        followUpDate,
+        afterFeeling: "",
+        afterStrangeLevel: null,
+        afterAt: null,
+        shared,
+        visibility,
+        circleIds,
+        sharedAt: visibility !== "private" ? now : null,
+        likes: [],
+        photos,
+      });
+      if (shared) {
+        await notifyFollowersOnNewSharedCard(req.userId, created);
+      }
+      return res
+        .status(201)
+        .json({ card: serializeFeelingCard(created, req.userId) });
+    }
+
+    const store = getMemoryStore();
+    const newCard = {
+      _id: crypto.randomUUID(),
+      userId: String(req.userId),
+      title,
+      imagined,
+      actualFeeling,
+      strangeLevel,
+      topic,
+      followUpDate: followUpDate.toISOString(),
+      afterFeeling: "",
+      afterStrangeLevel: null,
+      afterAt: null,
+      shared,
+      visibility,
+      circleIds,
+      sharedAt: visibility !== "private" ? now.toISOString() : null,
+      likes: [],
+      photos,
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+    };
+    store.feelingCards.unshift(newCard);
+    saveMemoryStore();
+
+    if (shared) {
+      await notifyFollowersOnNewSharedCard(req.userId, newCard);
+    }
+
+    return res
+      .status(201)
+      .json({ card: serializeFeelingCard(newCard, req.userId) });
+  } catch (error) {
+    console.error("Lỗi createFeelingCard:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi lưu thẻ lần đầu." });
+  }
+};
+
+export const writeAfterFeeling = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const afterFeeling = String(req.body?.afterFeeling || "").trim();
+    const afterStrangeLevel = clampPercent(req.body?.afterStrangeLevel, 30);
+
+    if (!afterFeeling) {
+      return res
+        .status(400)
+        .json({ message: "Vui lòng viết cảm giác sau khi đã quen." });
+    }
+
+    const now = new Date();
+
+    if (isMongoConnected()) {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(404).json({ message: "Không tìm thấy thẻ cảm xúc." });
+      }
+      const updated = await FeelingCard.findOneAndUpdate(
+        { _id: id, userId: req.userId },
+        {
+          afterFeeling,
+          afterStrangeLevel,
+          afterAt: now,
+        },
+        { new: true }
+      );
+      if (!updated) {
+        return res.status(404).json({ message: "Không tìm thấy thẻ cảm xúc." });
+      }
+      return res
+        .status(200)
+        .json({ card: serializeFeelingCard(updated, req.userId) });
+    }
+
+    const store = getMemoryStore();
+    const idx = store.feelingCards.findIndex(
+      (c) => String(c._id) === String(id) && String(c.userId) === String(req.userId)
+    );
+    if (idx === -1) {
+      return res.status(404).json({ message: "Không tìm thấy thẻ cảm xúc." });
+    }
+
+    store.feelingCards[idx] = {
+      ...store.feelingCards[idx],
+      afterFeeling,
+      afterStrangeLevel,
+      afterAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+    };
+    saveMemoryStore();
+
+    return res
+      .status(200)
+      .json({ card: serializeFeelingCard(store.feelingCards[idx], req.userId) });
+  } catch (error) {
+    console.error("Lỗi writeAfterFeeling:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi lưu phần Sau." });
+  }
+};
+
+export const updateFeelingCard = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const updates = {};
+
+    if (typeof req.body?.title === "string") {
+      const t = req.body.title.trim();
+      if (!t) {
+        return res.status(400).json({ message: "Tiêu đề không được để trống." });
+      }
+      updates.title = t;
+    }
+    if (typeof req.body?.imagined === "string") {
+      const im = req.body.imagined.trim();
+      if (!im) {
+        return res
+          .status(400)
+          .json({ message: "Phần tưởng tượng trước đó không được để trống." });
+      }
+      updates.imagined = im;
+    }
+    if (typeof req.body?.actualFeeling === "string") {
+      updates.actualFeeling = req.body.actualFeeling.trim();
+    }
+    if (req.body?.strangeLevel !== undefined) {
+      updates.strangeLevel = clampPercent(req.body.strangeLevel, 50);
+    }
+    if (typeof req.body?.topic === "string") {
+      updates.topic = req.body.topic.trim();
+    }
+    if (typeof req.body?.shared === "boolean") {
+      updates.shared = req.body.shared;
+      updates.visibility = req.body.shared ? "public" : "private";
+      if (req.body.shared) {
+        updates.sharedAt = new Date();
+        if (updates.topic === "") {
+          updates.topic = "Khác";
+        }
+      } else {
+        updates.sharedAt = null;
+        updates.circleIds = [];
+      }
+    }
+    if (
+      req.body?.visibility === "private" ||
+      req.body?.visibility === "circle" ||
+      req.body?.visibility === "public"
+    ) {
+      updates.visibility = req.body.visibility;
+      updates.shared = req.body.visibility === "public";
+      updates.sharedAt = req.body.visibility !== "private" ? new Date() : null;
+      if (req.body.visibility === "circle" && Array.isArray(req.body.circleIds)) {
+        updates.circleIds = req.body.circleIds.map(String);
+      } else if (req.body.visibility !== "circle") {
+        updates.circleIds = [];
+      }
+    }
+
+    if (isMongoConnected()) {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(404).json({ message: "Không tìm thấy thẻ cảm xúc." });
+      }
+      const existing = await FeelingCard.findOne({ _id: id, userId: req.userId });
+      if (!existing) {
+        return res.status(404).json({ message: "Không tìm thấy thẻ cảm xúc." });
+      }
+      if (updates.shared && !updates.topic && !existing.topic) {
+        updates.topic = "Khác";
+      }
+      Object.assign(existing, updates);
+      await existing.save();
+      return res
+        .status(200)
+        .json({ card: serializeFeelingCard(existing, req.userId) });
+    }
+
+    const store = getMemoryStore();
+    const idx = store.feelingCards.findIndex(
+      (c) => String(c._id) === String(id) && String(c.userId) === String(req.userId)
+    );
+    if (idx === -1) {
+      return res.status(404).json({ message: "Không tìm thấy thẻ cảm xúc." });
+    }
+
+    const current = store.feelingCards[idx];
+    const nextTopic =
+      updates.shared && !(updates.topic || current.topic)
+        ? "Khác"
+        : updates.topic !== undefined
+        ? updates.topic
+        : current.topic;
+
+    store.feelingCards[idx] = {
+      ...current,
+      ...updates,
+      topic: nextTopic,
+      sharedAt:
+        updates.sharedAt instanceof Date
+          ? updates.sharedAt.toISOString()
+          : updates.sharedAt !== undefined
+          ? updates.sharedAt
+          : current.sharedAt,
+      updatedAt: new Date().toISOString(),
+    };
+    saveMemoryStore();
+
+    return res
+      .status(200)
+      .json({ card: serializeFeelingCard(store.feelingCards[idx], req.userId) });
+  } catch (error) {
+    console.error("Lỗi updateFeelingCard:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi cập nhật thẻ cảm xúc." });
+  }
+};
+
+export const deleteFeelingCard = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (isMongoConnected()) {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(404).json({ message: "Không tìm thấy thẻ cảm xúc." });
+      }
+      const deleted = await FeelingCard.findOneAndDelete({
+        _id: id,
+        userId: req.userId,
+      });
+      if (!deleted) {
+        return res.status(404).json({ message: "Không tìm thấy thẻ cảm xúc." });
+      }
+      await CardReply.deleteMany({ cardId: id });
+      return res.status(200).json({ message: "Đã xoá thẻ cảm xúc." });
+    }
+
+    const store = getMemoryStore();
+    const idx = store.feelingCards.findIndex(
+      (c) => String(c._id) === String(id) && String(c.userId) === String(req.userId)
+    );
+    if (idx === -1) {
+      return res.status(404).json({ message: "Không tìm thấy thẻ cảm xúc." });
+    }
+    store.feelingCards.splice(idx, 1);
+    store.cardReplies = store.cardReplies.filter(
+      (r) => String(r.cardId) !== String(id)
+    );
+    saveMemoryStore();
+
+    return res.status(200).json({ message: "Đã xoá thẻ cảm xúc." });
+  } catch (error) {
+    console.error("Lỗi deleteFeelingCard:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi xoá thẻ cảm xúc." });
+  }
+};
+
+export const getYearReview = async (req, res) => {
+  try {
+    const year =
+      parseInt(req.query.year, 10) || new Date().getFullYear();
+
+    let rawCards = [];
+    if (isMongoConnected()) {
+      rawCards = await FeelingCard.find({ userId: req.userId })
+        .sort({ createdAt: -1 })
+        .lean();
+    } else {
+      const { feelingCards } = getMemoryStore();
+      rawCards = feelingCards.filter(
+        (c) => String(c.userId) === String(req.userId)
+      );
+    }
+
+    const inYear = rawCards.filter(
+      (c) => new Date(c.createdAt).getFullYear() === year
+    );
+
+    const totalFirsts = inYear.length;
+    const completedPairs = inYear.filter(
+      (c) => c.afterFeeling && String(c.afterFeeling).trim()
+    ).length;
+
+    let strangest = null;
+    let mostMemorable = null;
+    const topicCounts = {};
+
+    for (const c of inYear) {
+      const s = clampPercent(c.strangeLevel, 50);
+      if (!strangest || s > clampPercent(strangest.strangeLevel, 0)) {
+        strangest = c;
+      }
+
+      const topic = (c.topic || "").trim() || "Khác";
+      topicCounts[topic] = (topicCounts[topic] || 0) + 1;
+
+      const score =
+        (c.afterFeeling && c.afterStrangeLevel !== null
+          ? Math.max(0, s - clampPercent(c.afterStrangeLevel, s)) + 30
+          : 0) +
+        (Array.isArray(c.likes) ? c.likes.length * 5 : 0);
+      const bestScore = mostMemorable
+        ? (mostMemorable.afterFeeling && mostMemorable.afterStrangeLevel !== null
+            ? Math.max(
+                0,
+                clampPercent(mostMemorable.strangeLevel, 50) -
+                  clampPercent(mostMemorable.afterStrangeLevel, 50)
+              ) + 30
+            : 0) +
+          (Array.isArray(mostMemorable.likes)
+            ? mostMemorable.likes.length * 5
+            : 0)
+        : -1;
+
+      if (!mostMemorable || score > bestScore) {
+        mostMemorable = c;
+      }
+    }
+
+    return res.status(200).json({
+      year,
+      totalFirsts,
+      completedPairs,
+      strangestCard: strangest
+        ? serializeFeelingCard(strangest, req.userId)
+        : null,
+      mostMemorableCard: mostMemorable
+        ? serializeFeelingCard(mostMemorable, req.userId)
+        : null,
+      topicCounts,
+    });
+  } catch (error) {
+    console.error("Lỗi getYearReview:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi tổng kết năm." });
+  }
+};

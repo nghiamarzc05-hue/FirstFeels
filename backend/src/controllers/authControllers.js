@@ -1,0 +1,248 @@
+import crypto from "crypto";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import User from "../models/User.js";
+import { isMongoConnected } from "../config/db.js";
+import { getMemoryStore, saveMemoryStore } from "../config/memoryStore.js";
+import { getJwtSecret } from "../middleware/auth.js";
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const signToken = (userId) => {
+  const secret = getJwtSecret();
+  if (!secret) {
+    throw new Error("MISSING_JWT_SECRET");
+  }
+  return jwt.sign({ userId: String(userId) }, secret, { expiresIn: "14d" });
+};
+
+export const formatUser = (user) => {
+  const displayName = user.displayName || user.name || "Người dùng";
+  return {
+    _id: String(user._id),
+    displayName,
+    name: displayName,
+    email: user.email,
+    createdAt: user.createdAt,
+  };
+};
+
+export const findUserByIdAnyMode = async (userId) => {
+  if (isMongoConnected()) {
+    try {
+      return await User.findById(userId).select("-passwordHash").lean();
+    } catch {
+      return null;
+    }
+  }
+  const { users } = getMemoryStore();
+  return users.find((u) => String(u._id) === String(userId)) || null;
+};
+
+export const register = async (req, res) => {
+  try {
+    const rawName = req.body?.displayName ?? req.body?.name ?? "";
+    const displayName = String(rawName).trim();
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = req.body?.password;
+
+    if (!displayName) {
+      return res.status(400).json({ message: "Vui lòng nhập tên hiển thị." });
+    }
+    if (!email || !EMAIL_REGEX.test(email)) {
+      return res.status(400).json({ message: "Email không đúng định dạng." });
+    }
+    if (typeof password !== "string" || password.length < 6) {
+      return res
+        .status(400)
+        .json({ message: "Mật khẩu cần ít nhất 6 ký tự." });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    if (isMongoConnected()) {
+      const existing = await User.findOne({ email });
+      if (existing) {
+        return res.status(409).json({ message: "Email này đã được đăng ký." });
+      }
+      const user = await User.create({ displayName, email, passwordHash });
+      const token = signToken(user._id);
+      return res.status(201).json({ token, user: formatUser(user) });
+    }
+
+    const store = getMemoryStore();
+    if (store.users.some((u) => u.email === email)) {
+      return res.status(409).json({ message: "Email này đã được đăng ký." });
+    }
+
+    const now = new Date().toISOString();
+    const newUser = {
+      _id: crypto.randomUUID(),
+      displayName,
+      email,
+      passwordHash,
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.users.push(newUser);
+    saveMemoryStore();
+
+    const token = signToken(newUser._id);
+    return res.status(201).json({ token, user: formatUser(newUser) });
+  } catch (error) {
+    if (error.message === "MISSING_JWT_SECRET") {
+      return res
+        .status(500)
+        .json({ message: "Thiếu cấu hình JWT_SECRET trên máy chủ." });
+    }
+    if (error.code === 11000) {
+      return res.status(409).json({ message: "Email này đã được đăng ký." });
+    }
+    console.error("Lỗi khi đăng ký:", error);
+    return res.status(500).json({ message: "Lỗi hệ thống khi đăng ký." });
+  }
+};
+
+export const login = async (req, res) => {
+  try {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = req.body?.password;
+
+    if (!email || typeof password !== "string" || !password) {
+      return res
+        .status(400)
+        .json({ message: "Vui lòng nhập đầy đủ email và mật khẩu." });
+    }
+
+    const store = getMemoryStore();
+    const user = isMongoConnected()
+      ? await User.findOne({ email })
+      : store.users.find((u) => u.email === email);
+
+    const valid = user
+      ? await bcrypt.compare(password, user.passwordHash)
+      : false;
+
+    if (!user || !valid) {
+      return res
+        .status(401)
+        .json({ message: "Email hoặc mật khẩu chưa đúng." });
+    }
+
+    const token = signToken(user._id);
+    return res.status(200).json({ token, user: formatUser(user) });
+  } catch (error) {
+    if (error.message === "MISSING_JWT_SECRET") {
+      return res
+        .status(500)
+        .json({ message: "Thiếu cấu hình JWT_SECRET trên máy chủ." });
+    }
+    console.error("Lỗi khi đăng nhập:", error);
+    return res.status(500).json({ message: "Lỗi hệ thống khi đăng nhập." });
+  }
+};
+
+export const getMe = async (req, res) => {
+  try {
+    const user = await findUserByIdAnyMode(req.userId);
+    if (!user) {
+      return res.status(404).json({ message: "Không tìm thấy người dùng." });
+    }
+    return res.status(200).json({ user: formatUser(user) });
+  } catch (error) {
+    console.error("Lỗi khi lấy thông tin tài khoản:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi lấy thông tin tài khoản." });
+  }
+};
+
+export const googleLogin = async (req, res) => {
+  try {
+    let email = "";
+    let displayName = "";
+    let googleId = "";
+
+    const credential = String(req.body?.credential || "").trim();
+    if (credential) {
+      const verifyRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(
+          credential
+        )}`
+      );
+      if (!verifyRes.ok) {
+        return res
+          .status(401)
+          .json({ message: "Token Google không hợp lệ hoặc đã hết hạn." });
+      }
+      const payload = await verifyRes.json();
+      const configuredClientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
+      if (configuredClientId && payload.aud !== configuredClientId) {
+        return res
+          .status(401)
+          .json({ message: "Client ID Google không khớp cấu hình." });
+      }
+      email = String(payload.email || "").trim().toLowerCase();
+      displayName =
+        String(payload.name || payload.given_name || "").trim() ||
+        email.split("@")[0];
+      googleId = String(payload.sub || "");
+    } else if (!process.env.VERCEL && process.env.NODE_ENV !== "production") {
+      // Chế độ đăng nhập nhanh Google ở local dev khi không cần Google Client ID thật
+      email = String(req.body?.email || "").trim().toLowerCase();
+      displayName =
+        String(req.body?.displayName || "").trim() ||
+        (email ? email.split("@")[0] : "");
+      googleId = `local-google-${email}`;
+    }
+
+    if (!email || !EMAIL_REGEX.test(email)) {
+      return res
+        .status(400)
+        .json({ message: "Email tài khoản Google không hợp lệ." });
+    }
+
+    const randomHash = await bcrypt.hash(crypto.randomUUID(), 8);
+
+    if (isMongoConnected()) {
+      let user = await User.findOne({ email });
+      if (!user) {
+        user = await User.create({
+          displayName: displayName || "Người dùng Google",
+          email,
+          passwordHash: randomHash,
+          googleId,
+        });
+      } else if (googleId && !user.googleId) {
+        user.googleId = googleId;
+        await user.save();
+      }
+      const token = signToken(user._id);
+      return res.status(200).json({ token, user: formatUser(user) });
+    }
+
+    const store = getMemoryStore();
+    let user = store.users.find((u) => u.email === email);
+    if (!user) {
+      const now = new Date().toISOString();
+      user = {
+        _id: crypto.randomUUID(),
+        displayName: displayName || "Người dùng Google",
+        email,
+        passwordHash: randomHash,
+        googleId,
+        createdAt: now,
+        updatedAt: now,
+      };
+      store.users.push(user);
+      saveMemoryStore();
+    }
+    const token = signToken(user._id);
+    return res.status(200).json({ token, user: formatUser(user) });
+  } catch (error) {
+    console.error("Lỗi googleLogin:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi đăng nhập bằng Google." });
+  }
+};

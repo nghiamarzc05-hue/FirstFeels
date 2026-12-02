@@ -1,0 +1,1351 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import api from "@/lib/axios";
+import { FIRST_SUGGESTIONS, TOPICS } from "@/lib/constants";
+import { t } from "@/lib/i18n";
+import { enqueueOfflineItem } from "@/lib/offlineQueue";
+import {
+  compressImageFile,
+  formatDayMonth,
+  formatShortDate,
+  formatVietnameseToday,
+  greetingByHour,
+  strangeLabel,
+  toLocalDateString,
+} from "@/lib/utils";
+
+function EmotionCurveChart({ curve }) {
+  const [viewMode, setViewMode] = useState("4w");
+  const weeks = curve?.weeks || [];
+  const monthly = curve?.monthly || [];
+  const byTopic = curve?.byTopic || [];
+  const monthCount = curve?.monthCount || 0;
+
+  const activeSeries = viewMode === "month" ? monthly : weeks;
+  const xs =
+    viewMode === "month"
+      ? [60, 108, 156, 204, 252, 300]
+      : [71, 143, 215, 287];
+  const maxCount = Math.max(1, ...activeSeries.map((w) => w.count || 0));
+
+  const pointsWithData = activeSeries
+    .map((w, idx) => {
+      if (w.avgStrange === null || w.avgStrange === undefined) return null;
+      const y = 138 - (w.avgStrange / 100) * 112;
+      return { x: xs[idx], y: Math.round(y * 10) / 10, val: w.avgStrange };
+    })
+    .filter(Boolean);
+
+  const polylinePoints = pointsWithData.map((p) => `${p.x},${p.y}`).join(" ");
+
+  let insightText =
+    "Chưa có thẻ nào trong 4 tuần qua — hãy ghi lại một điều lần đầu ngay lúc cảm xúc còn tươi mới nhé.";
+  if (pointsWithData.length >= 2) {
+    const firstVal = pointsWithData[0].val;
+    const lastVal = pointsWithData[pointsWithData.length - 1].val;
+    if (lastVal < firstVal) {
+      insightText = `Độ lạ trung bình giảm từ ${firstVal}% xuống ${lastVal}% — những thứ từng lạ hoắc đang dần thành quen thuộc. Đó chính là bạn đang lớn lên đó.`;
+    } else if (lastVal > firstVal) {
+      insightText = `Độ lạ trung bình đang ở mức ${lastVal}% — dạo này bạn đang bước ra khỏi vùng an toàn nhiều hơn thường lệ.`;
+    } else {
+      insightText = `Độ lạ trung bình giữ nhịp quanh mức ${lastVal}% qua các mốc gần đây.`;
+    }
+  } else if (pointsWithData.length === 1) {
+    insightText = `Bạn vừa khởi động đường cong cảm xúc với độ lạ trung bình ${pointsWithData[0].val}%. Tiếp tục ghi để thấy mình thay đổi qua từng giai đoạn nhé.`;
+  }
+
+  return (
+    <section
+      className="card chart-card"
+      aria-label="Đường cong cảm xúc"
+    >
+      <div
+        className="chips"
+        style={{ marginBottom: 12 }}
+        role="group"
+        aria-label="Chế độ xem biểu đồ"
+      >
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={viewMode === "4w" ? "true" : "false"}
+          onClick={() => setViewMode("4w")}
+        >
+          4 tuần
+        </button>
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={viewMode === "month" ? "true" : "false"}
+          onClick={() => setViewMode("month")}
+        >
+          Theo tháng
+        </button>
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={viewMode === "topic" ? "true" : "false"}
+          onClick={() => setViewMode("topic")}
+        >
+          Theo chủ đề
+        </button>
+      </div>
+
+      {viewMode === "topic" ? (
+        byTopic.length === 0 ? (
+          <div className="empty-state">
+            Chưa có dữ liệu chủ đề nào để thống kê.
+          </div>
+        ) : (
+          <div>
+            {byTopic.map((item) => (
+              <div className="cat-row" key={item.topic} style={{ gridTemplateColumns: "110px 1fr 78px" }}>
+                <span style={{ fontSize: 13 }}>{item.topic}</span>
+                <div className="cat-bar">
+                  <div
+                    className="fill"
+                    style={{
+                      width: `${item.avgStrange}%`,
+                      background: "var(--accent)",
+                    }}
+                  />
+                </div>
+                <span className="amt" style={{ fontSize: 12.5 }}>
+                  {item.avgStrange}% ({item.count})
+                </span>
+              </div>
+            ))}
+          </div>
+        )
+      ) : (
+        <>
+          <svg
+            viewBox="0 0 340 170"
+            role="img"
+            aria-label="Biểu đồ đường mức độ lạ trung bình theo phần trăm"
+          >
+            <line
+              x1="36"
+              y1="18"
+              x2="36"
+              y2="138"
+              stroke="var(--line)"
+              strokeWidth="1"
+            />
+            <line
+              x1="36"
+              y1="138"
+              x2="330"
+              y2="138"
+              stroke="var(--line)"
+              strokeWidth="1"
+            />
+            <text x="31" y="29" textAnchor="end" fontSize="9.5" fill="var(--ink-3)">
+              100%
+            </text>
+            <text x="31" y="83" textAnchor="end" fontSize="9.5" fill="var(--ink-3)">
+              50%
+            </text>
+            <text
+              x="31"
+              y="140"
+              textAnchor="end"
+              fontSize="9.5"
+              fill="var(--ink-3)"
+            >
+              0%
+            </text>
+            <line
+              x1="36"
+              y1="82"
+              x2="330"
+              y2="82"
+              stroke="var(--line)"
+              strokeWidth="1"
+              strokeDasharray="3 4"
+            />
+
+            <g fill="var(--amber)" opacity="0.52">
+              {activeSeries.map((w, idx) => {
+                const barH = w.count > 0 ? Math.max(10, (w.count / maxCount) * 52) : 0;
+                return (
+                  <rect
+                    key={w.label + idx}
+                    x={xs[idx] - 11}
+                    y={138 - barH}
+                    width="22"
+                    height={barH}
+                    rx="4"
+                  />
+                );
+              })}
+            </g>
+
+            {pointsWithData.length >= 2 && (
+              <polyline
+                points={polylinePoints}
+                fill="none"
+                stroke="var(--accent)"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+
+            <g fill="var(--surface)" stroke="var(--accent)" strokeWidth="3">
+              {pointsWithData.map((p, i) => (
+                <circle key={i} cx={p.x} cy={p.y} r="5" />
+              ))}
+            </g>
+
+            <g fontSize="10.5" fontWeight="700" fill="var(--ink)">
+              {pointsWithData.map((p, i) => (
+                <text key={i} x={p.x} y={Math.max(13, p.y - 11)} textAnchor="middle">
+                  {p.val}%
+                </text>
+              ))}
+            </g>
+
+            <g fontSize="10.5" fill="var(--ink-2)" textAnchor="middle">
+              {activeSeries.map((w, idx) => (
+                <text key={w.label + idx} x={xs[idx]} y="156">
+                  {w.label}
+                </text>
+              ))}
+            </g>
+          </svg>
+
+          <div className="chart-legend">
+            <span>
+              <span className="dot" style={{ background: "var(--accent)" }} />
+              Độ lạ trung bình (%)
+            </span>
+            <span>
+              <span className="dot" style={{ background: "var(--amber)" }} />
+              Số thẻ “lần đầu”
+            </span>
+          </div>
+        </>
+      )}
+
+      <div className="insight">
+        Tháng này bạn đã ghi <strong>{monthCount} lần đầu</strong>. {insightText}
+      </div>
+    </section>
+  );
+}
+
+function AlbumCard({ card, onRefresh, showToast }) {
+  const [sauOpen, setSauOpen] = useState(false);
+  const [afterText, setAfterText] = useState("");
+  const [afterStrange, setAfterStrange] = useState(
+    Math.max(10, Math.round(card.strangeLevel / 2))
+  );
+  const [savingSau, setSavingSau] = useState(false);
+
+  const [pickingShareTopic, setPickingShareTopic] = useState(false);
+  const [shareTopic, setShareTopic] = useState(card.topic || TOPICS[0]);
+  const [editingActual, setEditingActual] = useState(false);
+  const [actualDraft, setActualDraft] = useState(card.actualFeeling || "");
+
+  const hasAfter = Boolean(card.afterFeeling && card.afterFeeling.trim());
+
+  const handleSaveSau = async () => {
+    if (!afterText.trim()) {
+      showToast("Viết vài dòng cảm giác “sau khi đã quen” trước nha");
+      return;
+    }
+    setSavingSau(true);
+    try {
+      await api.patch(`/feelings/${card._id}/after`, {
+        afterFeeling: afterText.trim(),
+        afterStrangeLevel: Number(afterStrange),
+      });
+      setSauOpen(false);
+      showToast("Xong! Cặp Trước / Sau đã khép lại");
+      onRefresh();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không lưu được phần Sau");
+    } finally {
+      setSavingSau(false);
+    }
+  };
+
+  const handleToggleShare = async (nextShared, chosenTopic) => {
+    if (nextShared && !card.topic && !chosenTopic) {
+      setPickingShareTopic(true);
+      return;
+    }
+    try {
+      await api.patch(`/feelings/${card._id}`, {
+        shared: nextShared,
+        ...(nextShared ? { topic: chosenTopic || card.topic || "Khác" } : {}),
+      });
+      setPickingShareTopic(false);
+      showToast(
+        nextShared
+          ? "Đã chia sẻ thẻ vào Thư viện “lần đầu”"
+          : "Đã rút thẻ khỏi Thư viện — chỉ mình bạn thấy"
+      );
+      onRefresh();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không cập nhật được trạng thái chia sẻ");
+    }
+  };
+
+  const handleSaveActual = async () => {
+    try {
+      await api.patch(`/feelings/${card._id}`, {
+        actualFeeling: actualDraft.trim(),
+      });
+      setEditingActual(false);
+      showToast("Đã cập nhật cảm giác thật lúc trải qua");
+      onRefresh();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không cập nhật được thẻ");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm("Bạn muốn xoá thẻ cảm xúc này khỏi Album?")) return;
+    try {
+      await api.delete(`/feelings/${card._id}`);
+      showToast("Đã xoá thẻ khỏi Album");
+      onRefresh();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không xoá được thẻ");
+    }
+  };
+
+  return (
+    <article className="card pair-card">
+      <div className="pair-head">
+        <div>
+          <span className="tag tag-first">Lần đầu</span>{" "}
+          {card.topic && <span className="tag tag-topic">{card.topic}</span>}
+          <h3>{card.title}</h3>
+          <div className="meta">
+            {hasAfter
+              ? `Trước: ${formatShortDate(card.createdAt)} · Sau: ${formatShortDate(
+                  card.afterAt
+                )}`
+              : `Ghi ngày ${formatShortDate(card.createdAt)}`}{" "}
+            · {card.shared ? "Đã chia sẻ vào Thư viện" : "Riêng tư"}
+          </div>
+        </div>
+
+        {!hasAfter && card.isDue ? (
+          <span className="tag tag-due">Đến hạn — chờ viết phần Sau</span>
+        ) : card.shared ? (
+          <span
+            className="heart-btn"
+            aria-label={`${card.likesCount} lượt thả tim`}
+            title="Số lượt tim trong Thư viện"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill={card.likesCount > 0 ? "var(--rose)" : "none"}
+              stroke={card.likesCount > 0 ? "var(--rose)" : "currentColor"}
+              strokeWidth="2"
+            >
+              <path d="M12 21c-4.8-3.6-8-6.9-8-10.6C4 7.5 6.2 5 9 5c1.6 0 2.6.8 3 1.6C12.4 5.8 13.4 5 15 5c2.8 0 5 2.5 5 5.4 0 3.7-3.2 7-8 10.6Z" />
+            </svg>
+            <span>{card.likesCount}</span>
+          </span>
+        ) : null}
+      </div>
+
+      <div className="pair-cols">
+        <div className="pair-col before">
+          <div className="when">
+            <span>Trước · {formatDayMonth(card.createdAt)}</span>
+            <span>Độ lạ {card.strangeLevel}%</span>
+          </div>
+          <p>{card.imagined}</p>
+
+          <div className="sub-block">
+            <span className="sub-label">Thật ra cảm giác là:</span>
+            {editingActual ? (
+              <div style={{ marginTop: 6 }}>
+                <textarea
+                  value={actualDraft}
+                  onChange={(e) => setActualDraft(e.target.value)}
+                  placeholder="Thật tế khác tưởng tượng ở chỗ nào?"
+                  style={{
+                    width: "100%",
+                    borderRadius: 9,
+                    border: "1px solid var(--line)",
+                    padding: "8px 10px",
+                    background: "var(--surface)",
+                  }}
+                />
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 6,
+                    justifyContent: "flex-end",
+                    marginTop: 6,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="btn-subtle"
+                    onClick={() => setEditingActual(false)}
+                  >
+                    Huỷ
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-subtle"
+                    style={{
+                      background: "var(--accent)",
+                      color: "#fff",
+                      borderColor: "var(--accent)",
+                    }}
+                    onClick={handleSaveActual}
+                  >
+                    Lưu
+                  </button>
+                </div>
+              </div>
+            ) : card.actualFeeling ? (
+              <p style={{ marginTop: 4 }}>{card.actualFeeling}</p>
+            ) : (
+              <p style={{ marginTop: 4, color: "var(--ink-2)", fontSize: 13.5 }}>
+                Chưa ghi cảm giác thật lúc trải qua.{" "}
+                <button
+                  type="button"
+                  className="icon-del-btn"
+                  style={{ textDecoration: "underline", padding: "0 4px" }}
+                  onClick={() => {
+                    setActualDraft("");
+                    setEditingActual(true);
+                  }}
+                >
+                  Bổ sung ngay
+                </button>
+              </p>
+            )}
+          </div>
+        </div>
+
+        {hasAfter ? (
+          <div className="pair-col after">
+            <div className="when">
+              <span>Sau · {formatDayMonth(card.afterAt)}</span>
+              <span>Độ lạ {card.afterStrangeLevel}%</span>
+            </div>
+            <p>{card.afterFeeling}</p>
+          </div>
+        ) : (
+          <div className="pair-col after pending">
+            <div className="when">
+              <span>
+                {card.isDue
+                  ? "Sau · chờ bạn viết"
+                  : `Sau · hẹn ${formatDayMonth(card.followUpDate)}`}
+              </span>
+            </div>
+            <p>
+              {card.isDue
+                ? "Đã tới ngày hẹn nhìn lại. Sau khi quen hơn, giờ bạn thấy việc này thế nào?"
+                : `Hẹn ngày ${formatShortDate(
+                    card.followUpDate
+                  )} quay lại viết cảm giác “sau khi đã quen”.`}
+            </p>
+
+            {sauOpen && (
+              <div className="sau-form">
+                <label className="meta" htmlFor={`sau-text-${card._id}`}>
+                  Cảm giác bây giờ sau khi đã quen
+                </label>
+                <textarea
+                  id={`sau-text-${card._id}`}
+                  placeholder="Giờ nhìn lại, thật ra nó…"
+                  value={afterText}
+                  onChange={(e) => setAfterText(e.target.value)}
+                />
+                <div className="scale-wrap" style={{ marginTop: 8 }}>
+                  <div className="scale-labels">
+                    <span>0% · Quen thuộc</span>
+                    <span className="scale-value">
+                      Độ lạ hiện tại: {afterStrange}%
+                    </span>
+                    <span>100% · Lạ hoắc</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={afterStrange}
+                    onChange={(e) => setAfterStrange(Number(e.target.value))}
+                    aria-label="Mức độ lạ hiện tại (%)"
+                  />
+                </div>
+                <div className="row">
+                  <button
+                    type="button"
+                    className="btn-subtle"
+                    onClick={() => setSauOpen(false)}
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={handleSaveSau}
+                    disabled={savingSau}
+                  >
+                    {savingSau ? "Đang lưu…" : "Hoàn thành cặp Trước / Sau"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {card.photos && card.photos.length > 0 && (
+        <div className="diary-photos" style={{ marginTop: 12 }}>
+          {card.photos.map((src, idx) => (
+            <img key={idx} src={src} alt={`${card.title} (${idx + 1})`} />
+          ))}
+        </div>
+      )}
+
+      {hasAfter && (
+        <div className="scale-track" aria-hidden="true">
+          <div className="lbl">
+            <span>Độ lạ: Trước {card.strangeLevel}%</span>
+            <span>Sau {card.afterStrangeLevel}%</span>
+          </div>
+          <div className="track">
+            <div
+              className="fill"
+              style={{ width: `${card.afterStrangeLevel}%` }}
+            />
+            <span className="pin" style={{ left: `${card.strangeLevel}%` }} />
+            <span
+              className="pin after-pin"
+              style={{ left: `${card.afterStrangeLevel}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {pickingShareTopic && (
+        <div
+          style={{
+            marginTop: 12,
+            padding: 12,
+            borderRadius: 12,
+            background: "var(--surface-2)",
+            border: "1px solid var(--line)",
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+            Chọn chủ đề trước khi đưa vào Thư viện:
+          </div>
+          <div className="chips">
+            {TOPICS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                className="chip"
+                aria-pressed={shareTopic === t ? "true" : "false"}
+                onClick={() => setShareTopic(t)}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              gap: 8,
+              marginTop: 10,
+            }}
+          >
+            <button
+              type="button"
+              className="btn-subtle"
+              onClick={() => setPickingShareTopic(false)}
+            >
+              Huỷ
+            </button>
+            <button
+              type="button"
+              className="btn-subtle"
+              style={{
+                background: "var(--teal)",
+                color: "#fff",
+                borderColor: "var(--teal)",
+              }}
+              onClick={() => handleToggleShare(true, shareTopic)}
+            >
+              Xác nhận chia sẻ
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="pair-actions">
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {!hasAfter && !sauOpen && (
+            <button
+              type="button"
+              className={card.isDue ? "btn-ghost" : "btn-subtle"}
+              onClick={() => setSauOpen(true)}
+            >
+              {card.isDue ? "Viết phần Sau ngay" : "Viết phần Sau"}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn-subtle"
+            onClick={() => handleToggleShare(!card.shared)}
+          >
+            {card.shared ? "Rút khỏi Thư viện" : "Chia sẻ lên Thư viện"}
+          </button>
+        </div>
+
+        <button type="button" className="icon-del-btn" onClick={handleDelete}>
+          Xoá
+        </button>
+      </div>
+    </article>
+  );
+}
+
+export function FeelingsScreen({ user, showToast, lang = "vi" }) {
+  const [cards, setCards] = useState([]);
+  const [onThisDays, setOnThisDays] = useState([]);
+  const [curve, setCurve] = useState({
+    weeks: [],
+    monthly: [],
+    byTopic: [],
+    monthCount: 0,
+  });
+  const [yearReview, setYearReview] = useState(null);
+  const [showYearReview, setShowYearReview] = useState(false);
+  const [circles, setCircles] = useState([]);
+  const [showCircleManager, setShowCircleManager] = useState(false);
+  const [newCircleName, setNewCircleName] = useState("");
+  const [newCircleEmails, setNewCircleEmails] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [albumFilter, setAlbumFilter] = useState("Tất cả");
+
+  // Composer state
+  const [title, setTitle] = useState("");
+  const [imagined, setImagined] = useState("");
+  const [actualFeeling, setActualFeeling] = useState("");
+  const [strangeLevel, setStrangeLevel] = useState(80);
+  const [remindPreset, setRemindPreset] = useState("1m");
+  const [customDate, setCustomDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return toLocalDateString(d);
+  });
+  const [visibility, setVisibility] = useState("private"); // private | circle | public
+  const [selectedCircleIds, setSelectedCircleIds] = useState([]);
+  const [selectedTopic, setSelectedTopic] = useState(TOPICS[0]);
+  const [photos, setPhotos] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+  const fileInputRef = useRef(null);
+  const titleInputRef = useRef(null);
+
+  const fetchFeelings = useCallback(async () => {
+    try {
+      const [feelRes, circleRes] = await Promise.all([
+        api.get("/feelings"),
+        api.get("/circles").catch(() => ({ data: { circles: [] } })),
+      ]);
+      setCards(feelRes.data.cards || []);
+      setOnThisDays(
+        feelRes.data.onThisDays ||
+          (feelRes.data.onThisDay ? [feelRes.data.onThisDay] : [])
+      );
+      setCurve(
+        feelRes.data.curve || {
+          weeks: [],
+          monthly: [],
+          byTopic: [],
+          monthCount: 0,
+        }
+      );
+      setCircles(circleRes.data.circles || []);
+    } catch (err) {
+      showToast(
+        err.response?.data?.message || "Không tải được danh sách thẻ cảm xúc"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    fetchFeelings();
+  }, [fetchFeelings]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("quick") === "1") {
+      setTimeout(() => {
+        titleInputRef.current?.focus();
+        titleInputRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+      }, 200);
+    }
+  }, []);
+
+  const handleOpenYearReview = async () => {
+    if (showYearReview) {
+      setShowYearReview(false);
+      return;
+    }
+    try {
+      const res = await api.get("/feelings/year-review");
+      setYearReview(res.data);
+      setShowYearReview(true);
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không tải được tổng kết năm");
+    }
+  };
+
+  const handleCreateCircle = async (e) => {
+    e.preventDefault();
+    if (!newCircleName.trim()) {
+      showToast("Nhập tên vòng tròn trước nha (ví dụ: Bạn thân)");
+      return;
+    }
+    try {
+      const res = await api.post("/circles", {
+        name: newCircleName.trim(),
+        memberEmails: newCircleEmails,
+      });
+      setNewCircleName("");
+      setNewCircleEmails("");
+      setSelectedCircleIds((prev) => [...prev, res.data.circle._id]);
+      showToast("Đã tạo vòng tròn riêng tư");
+      fetchFeelings();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không tạo được vòng tròn");
+    }
+  };
+
+  const toggleCircleSelection = (cid) => {
+    setSelectedCircleIds((prev) =>
+      prev.includes(cid) ? prev.filter((x) => x !== cid) : [...prev, cid]
+    );
+  };
+
+  const handleFilesSelected = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    const remaining = 4 - photos.length;
+    if (remaining <= 0) {
+      showToast("Mỗi thẻ cảm xúc đính kèm tối đa 4 ảnh nha");
+      return;
+    }
+    try {
+      const compressed = await Promise.all(
+        files.slice(0, remaining).map((f) => compressImageFile(f))
+      );
+      setPhotos((prev) => [...prev, ...compressed].slice(0, 4));
+    } catch (err) {
+      showToast(err.message || "Không xử lý được ảnh");
+    }
+  };
+
+  const handleCreateCard = async (e) => {
+    e.preventDefault();
+    if (!title.trim() || !imagined.trim()) {
+      showToast("Điền “việc gì lần đầu” và “trước đó mình tưởng…” trước nha");
+      return;
+    }
+
+    const payload = {
+      title: title.trim(),
+      imagined: imagined.trim(),
+      actualFeeling: actualFeeling.trim(),
+      strangeLevel: Number(strangeLevel),
+      remindPreset,
+      followUpDate: remindPreset === "custom" ? customDate : undefined,
+      shared: visibility === "public",
+      visibility,
+      circleIds: visibility === "circle" ? selectedCircleIds : [],
+      topic: visibility !== "private" ? selectedTopic : "",
+      photos,
+    };
+
+    const resetForm = () => {
+      setTitle("");
+      setImagined("");
+      setActualFeeling("");
+      setStrangeLevel(80);
+      setRemindPreset("1m");
+      setVisibility("private");
+      setSelectedCircleIds([]);
+      setSelectedTopic(TOPICS[0]);
+      setPhotos([]);
+      setAlbumFilter("Tất cả");
+    };
+
+    if (!navigator.onLine) {
+      enqueueOfflineItem({ kind: "feeling", payload });
+      resetForm();
+      showToast("Đang offline — đã lưu tạm thẻ vào máy, sẽ tự đồng bộ khi có mạng");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await api.post("/feelings", payload);
+      resetForm();
+
+      showToast(
+        visibility === "public"
+          ? "Đã lưu thẻ và chia sẻ vào Thư viện “lần đầu”"
+          : visibility === "circle"
+          ? "Đã lưu thẻ và chia sẻ cho Vòng tròn riêng tư"
+          : "Đã lưu thẻ “lần đầu” vào đầu Album"
+      );
+      fetchFeelings();
+    } catch (err) {
+      if (!err.response) {
+        enqueueOfflineItem({ kind: "feeling", payload });
+        resetForm();
+        showToast("Mất kết nối — đã lưu tạm thẻ offline, sẽ đồng bộ sau");
+      } else {
+        showToast(err.response?.data?.message || "Không lưu được thẻ lần đầu");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const availableTopics = useMemo(() => {
+    const set = new Set();
+    cards.forEach((c) => {
+      if (c.topic) set.add(c.topic);
+    });
+    return Array.from(set);
+  }, [cards]);
+
+  const filteredCards = useMemo(() => {
+    if (albumFilter === "Tất cả") return cards;
+    if (albumFilter === "Đến hạn") return cards.filter((c) => c.isDue);
+    return cards.filter((c) => c.topic === albumFilter);
+  }, [cards, albumFilter]);
+
+  const today = new Date();
+  const oneYearAgoStr = `${today.getDate()}/${today.getMonth() + 1}/${
+    today.getFullYear() - 1
+  }`;
+
+  return (
+    <section aria-label="Mục Cảm xúc">
+      <div className="greeting">
+        <h1>
+          {greetingByHour(today)}, {user.displayName}
+        </h1>
+        <p>{formatVietnameseToday(today)} · Hôm nay có gì lần đầu không?</p>
+      </div>
+
+      {/* Ngày này các năm trước */}
+      <section className="onthisday" aria-label="Ngày này các năm trước">
+        <div
+          className="kicker"
+          style={{ justifyContent: "space-between", flexWrap: "wrap" }}
+        >
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+            >
+              <path d="M3 12a9 9 0 1 0 3-6.7" />
+              <path d="M3 4v5h5" />
+              <path d="M12 7v5l3 3" />
+            </svg>
+            Ngày này các năm trước ·{" "}
+            {onThisDays.length > 0
+              ? `${onThisDays.length} kỉ niệm`
+              : oneYearAgoStr}
+          </span>
+
+          <button
+            type="button"
+            className="btn-subtle"
+            style={{ fontSize: 11.5, padding: "4px 10px", minHeight: 28 }}
+            onClick={handleOpenYearReview}
+          >
+            {showYearReview ? "Ẩn tổng kết năm" : `Hành trình ${today.getFullYear()}`}
+          </button>
+        </div>
+        {onThisDays.length > 0 ? (
+          <div style={{ display: "grid", gap: 12, marginTop: 8 }}>
+            {onThisDays.map((item) => (
+              <div key={item._id}>
+                <h3>
+                  {item.title}{" "}
+                  <span className="meta" style={{ fontWeight: 500 }}>
+                    ({new Date(item.createdAt).getFullYear()})
+                  </span>
+                </h3>
+                <blockquote>
+                  “{item.actualFeeling || item.imagined}”
+                </blockquote>
+                <p className="meta">
+                  Độ lạ lúc đó: {item.strangeLevel}%
+                  {item.afterStrangeLevel !== null
+                    ? ` · Sau khi quen còn ${item.afterStrangeLevel}%`
+                    : ""}
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="meta" style={{ marginTop: 8 }}>
+            Chưa có thẻ cảm xúc nào ghi vào ngày {today.getDate()}/
+            {today.getMonth() + 1} của các năm trước. Thẻ bạn đóng băng hôm nay
+            sẽ hiện lại ở góc này vào các năm sau.
+          </p>
+        )}
+      </section>
+
+      {showYearReview && yearReview && (
+        <section
+          className="card"
+          aria-label="Tổng kết hành trình cuối năm"
+          style={{ marginTop: 14, background: "var(--amber-soft)" }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <h2
+              style={{
+                fontFamily: '"Lora", serif',
+                fontSize: 19,
+                margin: 0,
+              }}
+            >
+              Hành trình {yearReview.year} của bạn
+            </h2>
+            <span className="tag tag-first">
+              {yearReview.totalFirsts} lần đầu
+            </span>
+          </div>
+          <p className="meta" style={{ marginTop: 6, color: "var(--ink-2)" }}>
+            Đã hoàn thành {yearReview.completedPairs} cặp Trước / Sau trong năm{" "}
+            {yearReview.year}.
+          </p>
+          {yearReview.strangestCard && (
+            <div style={{ marginTop: 10, fontSize: 14 }}>
+              <strong>Lần đầu lạ nhất ({yearReview.strangestCard.strangeLevel}%):</strong>{" "}
+              {yearReview.strangestCard.title}
+            </div>
+          )}
+          {yearReview.mostMemorableCard && (
+            <div style={{ marginTop: 6, fontSize: 14 }}>
+              <strong>Đáng nhớ nhất:</strong>{" "}
+              {yearReview.mostMemorableCard.title}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Form tạo thẻ Lần đầu */}
+      <section className="card composer" aria-label="Ghi thẻ Lần đầu mới">
+        <h2>{t(lang, "composerTitle")}</h2>
+        <p className="sub">{t(lang, "composerSub")}</p>
+
+        <form onSubmit={handleCreateCard} noValidate>
+          <div className="field">
+            <label htmlFor="f-title">Việc gì lần đầu?</label>
+            <input
+              ref={titleInputRef}
+              type="text"
+              id="f-title"
+              placeholder="Ví dụ: Lần đầu tự khai thuế ở Nhật…"
+              autoComplete="off"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="f-before">Trước đó mình tưởng nó sẽ…</label>
+            <textarea
+              id="f-before"
+              placeholder="Ghi lại tưởng tượng của mình trước khi trải qua — phần này sau này đọc lại mới quý."
+              value={imagined}
+              onChange={(e) => setImagined(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="f-after">
+              Thật ra cảm giác là…{" "}
+              <span className="opt">
+                (trải nghiệm thật ngay lần đầu khác tưởng tượng thế nào?)
+              </span>
+            </label>
+            <textarea
+              id="f-after"
+              placeholder="Thật tế lúc trải qua cảm giác ra sao?"
+              value={actualFeeling}
+              onChange={(e) => setActualFeeling(e.target.value)}
+            />
+          </div>
+
+          <div className="field scale-wrap">
+            <label htmlFor="f-strange">
+              Mức độ lạ{" "}
+              <span className="opt">— thang trượt quen thuộc ↔ lạ hoắc (%)</span>
+            </label>
+            <input
+              type="range"
+              id="f-strange"
+              min="0"
+              max="100"
+              step="1"
+              value={strangeLevel}
+              onChange={(e) => setStrangeLevel(Number(e.target.value))}
+            />
+            <div className="scale-labels">
+              <span>0% · Quen thuộc</span>
+              <span className="scale-value">{strangeLabel(strangeLevel)}</span>
+              <span>100% · Lạ hoắc</span>
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="f-remind">Hẹn ngày viết phần Sau</label>
+            <select
+              id="f-remind"
+              value={remindPreset}
+              onChange={(e) => setRemindPreset(e.target.value)}
+            >
+              <option value="1w">1 tuần</option>
+              <option value="2w">2 tuần</option>
+              <option value="1m">1 tháng</option>
+              <option value="3m">3 tháng</option>
+              <option value="today">Hôm nay (đến hạn ngay)</option>
+              <option value="custom">Tự chọn ngày…</option>
+            </select>
+            {remindPreset === "custom" && (
+              <input
+                type="date"
+                aria-label="Chọn ngày hẹn viết phần Sau"
+                style={{ marginTop: 8 }}
+                value={customDate}
+                onChange={(e) => setCustomDate(e.target.value)}
+              />
+            )}
+          </div>
+
+          <div className="field" style={{ marginTop: 10 }}>
+            <label>
+              Quyền riêng tư của thẻ{" "}
+              <span className="opt">(mặc định Riêng tư)</span>
+            </label>
+            <div className="chips" role="group" aria-label="Chọn quyền riêng tư">
+              {[
+                { id: "private", label: "Riêng tư (chỉ mình tôi)" },
+                { id: "circle", label: "Vòng tròn riêng tư" },
+                { id: "public", label: "Chia sẻ lên Thư viện" },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className="chip"
+                  aria-pressed={visibility === opt.id ? "true" : "false"}
+                  onClick={() => setVisibility(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {visibility === "circle" && (
+            <div
+              className="field"
+              style={{
+                padding: 12,
+                borderRadius: 12,
+                background: "var(--surface-2)",
+                border: "1px solid var(--line)",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 8,
+                }}
+              >
+                <span style={{ fontSize: 13, fontWeight: 700 }}>
+                  Chọn nhóm bạn thân / gia đình:
+                </span>
+                <button
+                  type="button"
+                  className="btn-subtle"
+                  onClick={() => setShowCircleManager((v) => !v)}
+                >
+                  {showCircleManager ? "Đóng" : "+ Tạo vòng tròn"}
+                </button>
+              </div>
+
+              {circles.length === 0 ? (
+                <p className="meta" style={{ margin: 0 }}>
+                  Chưa có vòng tròn nào. Bấm “+ Tạo vòng tròn” để thêm bạn thân
+                  hoặc gia đình theo email.
+                </p>
+              ) : (
+                <div className="chips">
+                  {circles.map((c) => (
+                    <button
+                      key={c._id}
+                      type="button"
+                      className="chip"
+                      aria-pressed={
+                        selectedCircleIds.includes(c._id) ? "true" : "false"
+                      }
+                      onClick={() => toggleCircleSelection(c._id)}
+                    >
+                      {c.name} ({c.memberIds?.length || 0})
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {showCircleManager && (
+                <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
+                  <input
+                    type="text"
+                    placeholder="Tên nhóm (ví dụ: Bạn thân Tokyo)"
+                    value={newCircleName}
+                    onChange={(e) => setNewCircleName(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Email thành viên (cách nhau bằng dấu phẩy)"
+                    value={newCircleEmails}
+                    onChange={(e) => setNewCircleEmails(e.target.value)}
+                  />
+                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <button
+                      type="button"
+                      className="btn-subtle"
+                      onClick={handleCreateCircle}
+                    >
+                      Lưu vòng tròn
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {visibility !== "private" && (
+            <div className="field" style={{ marginTop: 12 }}>
+              <label>
+                Chủ đề của thẻ chia sẻ{" "}
+                <span className="opt">
+                  — để người sắp trải qua dễ lọc đọc trước
+                </span>
+              </label>
+              <div
+                className="chips"
+                role="group"
+                aria-label="Chọn chủ đề chia sẻ"
+              >
+                {TOPICS.map((topic) => (
+                  <button
+                    key={topic}
+                    type="button"
+                    className="chip"
+                    aria-pressed={selectedTopic === topic ? "true" : "false"}
+                    onClick={() => setSelectedTopic(topic)}
+                  >
+                    {topic}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {photos.length > 0 && (
+            <div className="photo-preview-row">
+              {photos.map((src, idx) => (
+                <div className="photo-thumb" key={idx}>
+                  <img src={src} alt={`Ảnh thẻ ${idx + 1}`} />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPhotos((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    aria-label="Xoá ảnh"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={handleFilesSelected}
+          />
+
+          <div
+            className="actions"
+            style={{
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <button
+              type="button"
+              className="btn-subtle"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              + Đính kèm ảnh ({photos.length}/4)
+            </button>
+            <button type="submit" className="btn" disabled={submitting}>
+              {submitting ? "Đang lưu…" : t(lang, "saveCard")}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* Gợi ý lần đầu mới */}
+      <div className="section-title">
+        <h2>Gợi ý “lần đầu” mới</h2>
+        <span className="hint">Thử một điều nhỏ hôm nay</span>
+      </div>
+      <section
+        className="card"
+        aria-label="Gợi ý trải nghiệm lần đầu theo chủ đề"
+        style={{ display: "grid", gap: 10 }}
+      >
+        {FIRST_SUGGESTIONS.slice(0, 3).map((sug, idx) => (
+          <div
+            key={idx}
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 10,
+              paddingBottom: idx < 2 ? 10 : 0,
+              borderBottom: idx < 2 ? "1px solid var(--line)" : "0",
+            }}
+          >
+            <div>
+              <span className="tag tag-topic" style={{ fontSize: 10.5 }}>
+                {sug.topic}
+              </span>
+              <div style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}>
+                {sug.title}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-subtle"
+              style={{ flexShrink: 0 }}
+              onClick={() => {
+                setTitle(sug.title);
+                setImagined(sug.imagined);
+                setSelectedTopic(sug.topic);
+                titleInputRef.current?.focus();
+                titleInputRef.current?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "center",
+                });
+              }}
+            >
+              Thử ngay
+            </button>
+          </div>
+        ))}
+      </section>
+
+      {/* Đường cong cảm xúc */}
+      <div className="section-title">
+        <h2>Đường cong cảm xúc</h2>
+        <span className="hint">4 tuần gần nhất</span>
+      </div>
+      <EmotionCurveChart curve={curve} />
+
+      {/* Album Trước / Sau */}
+      <div className="section-title">
+        <h2>Album “Trước / Sau”</h2>
+        <span className="hint">{cards.length} thẻ lần đầu</span>
+      </div>
+
+      {cards.length > 0 && (
+        <div
+          className="chips"
+          style={{ marginBottom: 14 }}
+          role="group"
+          aria-label="Lọc Album"
+        >
+          {["Tất cả", "Đến hạn", ...availableTopics].map((filterItem) => (
+            <button
+              key={filterItem}
+              type="button"
+              className="chip"
+              aria-pressed={albumFilter === filterItem ? "true" : "false"}
+              onClick={() => setAlbumFilter(filterItem)}
+            >
+              {filterItem}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="card empty-state">Đang tải Album của bạn…</div>
+      ) : filteredCards.length === 0 ? (
+        <div className="card empty-state">
+          {cards.length === 0
+            ? "Album của bạn còn trống. Hãy lưu lại cảm giác lần đầu tiên ở khung phía trên nhé."
+            : "Không có thẻ nào khớp bộ lọc đang chọn."}
+        </div>
+      ) : (
+        <div>
+          {filteredCards.map((card) => (
+            <AlbumCard
+              key={card._id}
+              card={card}
+              onRefresh={fetchFeelings}
+              showToast={showToast}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
