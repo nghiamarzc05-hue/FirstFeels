@@ -31,6 +31,10 @@ const userSchema = new mongoose.Schema(
       type: [mongoose.Schema.Types.Mixed],
       default: [],
     },
+    bookmarkedCardIds: {
+      type: [String],
+      default: [],
+    },
   },
   {
     timestamps: true,

@@ -7,6 +7,7 @@ import { avatarColorForName, formatRelativeTime } from "@/lib/utils";
 function SharedLibraryCard({
   card,
   onToggleLike,
+  onToggleBookmark,
   onToggleFollow,
   onReplyAdded,
   showToast,
@@ -97,25 +98,53 @@ function SharedLibraryCard({
           </div>
         </div>
 
-        <button
-          type="button"
-          className="heart-btn"
-          aria-pressed={card.likedByMe ? "true" : "false"}
-          aria-label={`Thả tim bài ${card.title}`}
-          onClick={() => onToggleLike(card._id)}
-        >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <button
+            type="button"
+            className="heart-btn"
+            aria-pressed={card.bookmarkedByMe ? "true" : "false"}
+            aria-label={`Lưu thẻ ${card.title} để đọc lại`}
+            title="Lưu riêng tư để đọc lại sau"
+            style={{
+              minWidth: 38,
+              padding: "6px 10px",
+              color: card.bookmarkedByMe ? "var(--accent-ink)" : "var(--ink-2)",
+              borderColor: card.bookmarkedByMe ? "var(--accent)" : "var(--line)",
+            }}
+            onClick={() => onToggleBookmark(card._id)}
           >
-            <path d="M12 21c-4.8-3.6-8-6.9-8-10.6C4 7.5 6.2 5 9 5c1.6 0 2.6.8 3 1.6C12.4 5.8 13.4 5 15 5c2.8 0 5 2.5 5 5.4 0 3.7-3.2 7-8 10.6Z" />
-          </svg>
-          <span>{card.likesCount}</span>
-        </button>
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill={card.bookmarkedByMe ? "var(--accent)" : "none"}
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            className="heart-btn"
+            aria-pressed={card.likedByMe ? "true" : "false"}
+            aria-label={`Thả tim bài ${card.title}`}
+            onClick={() => onToggleLike(card._id)}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M12 21c-4.8-3.6-8-6.9-8-10.6C4 7.5 6.2 5 9 5c1.6 0 2.6.8 3 1.6C12.4 5.8 13.4 5 15 5c2.8 0 5 2.5 5 5.4 0 3.7-3.2 7-8 10.6Z" />
+            </svg>
+            <span>{card.likesCount}</span>
+          </button>
+        </div>
       </div>
 
       <h3>{card.title}</h3>
@@ -280,6 +309,25 @@ export function ShareScreen({ showToast, lang = "vi" }) {
     );
   };
 
+  const handleToggleBookmark = async (cardId) => {
+    try {
+      const res = await api.post(`/share/${cardId}/bookmark`);
+      const bookmarked = Boolean(res.data.bookmarked);
+      setCards((prev) =>
+        prev.map((c) =>
+          c._id === cardId ? { ...c, bookmarkedByMe: bookmarked } : c
+        )
+      );
+      showToast(
+        bookmarked
+          ? "Đã lưu thẻ vào danh sách đọc lại (riêng tư)"
+          : "Đã bỏ lưu thẻ khỏi danh sách"
+      );
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không thể lưu thẻ lúc này");
+    }
+  };
+
   const handleToggleFollow = async (targetUserId) => {
     try {
       const res = await api.post(`/share/follow/${targetUserId}`);
@@ -316,6 +364,7 @@ export function ShareScreen({ showToast, lang = "vi" }) {
       >
         {[
           { id: "all", label: t(lang, "shareAll") },
+          { id: "bookmarked", label: "Đã lưu" },
           { id: "following", label: t(lang, "shareFollowing") },
           { id: "circle", label: t(lang, "shareCircle") },
         ].map((s) => (
@@ -407,6 +456,7 @@ export function ShareScreen({ showToast, lang = "vi" }) {
               key={card._id}
               card={card}
               onToggleLike={handleToggleLike}
+              onToggleBookmark={handleToggleBookmark}
               onToggleFollow={handleToggleFollow}
               onReplyAdded={handleReplyAdded}
               showToast={showToast}

@@ -50,6 +50,9 @@ Triển khai đầy đủ theo [FirstFeels — Brief v3.md](file:///c:/Users/ngh
 - **Cài đặt cá nhân (`SettingsModal.jsx`, `PATCH /api/auth/me`, `POST /api/auth/push-subscribe`):** đổi tên hiển thị, đổi mật khẩu, bật/tắt nhắc nhở trình duyệt, chọn ngôn ngữ mặc định (`vi` / `ja` / `en`) và giao diện (`system` / `light` / `dark`).
 - **Tìm kiếm & Lọc sâu hơn:** thêm ô tìm kiếm từ khóa trong **Album Trước/Sau** và tìm kiếm từ khóa + lọc theo tháng trong **Nhật kí**.
 - **Đa ngôn ngữ toàn app (`frontend/src/lib/i18n.js`):** mở rộng từ điển đầy đủ cho các màn hình **Đăng nhập/Đăng ký**, **Cảm xúc**, **Nhật kí**, **Chi tiêu**, **Chia sẻ**, **Thông báo** và **Cài đặt** bằng Tiếng Việt, Tiếng Nhật (`日本語`) và Tiếng Anh (`English`).
+- **Cuốn sổ Lần đầu & Bookmark riêng tư:**
+  - **Bookmark riêng tư (`POST /api/share/:id/bookmark`):** lưu lại các thẻ hay trong Thư viện để đọc lại riêng tư qua bộ lọc *"Đã lưu"* (`scope=bookmarked`).
+  - **Cuốn sổ Lần đầu (`MemoryBookModal.jsx`):** trình bày hành trình cặp Trước/Sau + ảnh theo bố cục kỷ niệm trang nhã và hỗ trợ **In / Xuất PDF** (`@media print`).
 
 ---
 

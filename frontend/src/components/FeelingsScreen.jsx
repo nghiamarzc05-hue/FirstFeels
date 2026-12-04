@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import api from "@/lib/axios";
-import { FIRST_SUGGESTIONS, TOPICS } from "@/lib/constants";
+import { TOPICS, FIRST_SUGGESTIONS } from "@/lib/constants";
 import { t } from "@/lib/i18n";
 import { enqueueOfflineItem } from "@/lib/offlineQueue";
+import { MemoryBookModal } from "@/components/MemoryBookModal";
 import {
   compressImageFile,
   formatDayMonth,
@@ -230,6 +231,14 @@ function EmotionCurveChart({ curve }) {
       <div className="insight">
         Tháng này bạn đã ghi <strong>{monthCount} lần đầu</strong>. {insightText}
       </div>
+      {bookOpen && (
+        <MemoryBookModal
+          user={user}
+          cards={cards}
+          yearReview={yearReview}
+          onClose={() => setBookOpen(false)}
+        />
+      )}
     </section>
   );
 }
@@ -631,6 +640,7 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
   });
   const [yearReview, setYearReview] = useState(null);
   const [showYearReview, setShowYearReview] = useState(false);
+  const [bookOpen, setBookOpen] = useState(false);
   const [circles, setCircles] = useState([]);
   const [showCircleManager, setShowCircleManager] = useState(false);
   const [newCircleName, setNewCircleName] = useState("");
@@ -891,14 +901,39 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
               : oneYearAgoStr}
           </span>
 
-          <button
-            type="button"
-            className="btn-subtle"
-            style={{ fontSize: 11.5, padding: "4px 10px", minHeight: 28 }}
-            onClick={handleOpenYearReview}
-          >
-            {showYearReview ? "Ẩn tổng kết năm" : `Hành trình ${today.getFullYear()}`}
-          </button>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn-subtle"
+              style={{ fontSize: 11.5, padding: "4px 10px", minHeight: 28 }}
+              onClick={handleOpenYearReview}
+            >
+              {showYearReview ? "Ẩn tổng kết năm" : `Hành trình ${today.getFullYear()}`}
+            </button>
+            <button
+              type="button"
+              className="btn-subtle"
+              style={{
+                fontSize: 11.5,
+                padding: "4px 10px",
+                minHeight: 28,
+                background: "var(--surface)",
+              }}
+              onClick={async () => {
+                if (!yearReview) {
+                  try {
+                    const res = await api.get("/feelings/year-review");
+                    setYearReview(res.data);
+                  } catch {
+                    // Bỏ qua nếu offline
+                  }
+                }
+                setBookOpen(true);
+              }}
+            >
+              Cuốn sổ Lần đầu (PDF)
+            </button>
+          </div>
         </div>
         {onThisDays.length > 0 ? (
           <div style={{ display: "grid", gap: 12, marginTop: 8 }}>
@@ -1365,6 +1400,14 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
             />
           ))}
         </div>
+      )}
+      {bookOpen && (
+        <MemoryBookModal
+          user={user}
+          cards={cards}
+          yearReview={yearReview}
+          onClose={() => setBookOpen(false)}
+        />
       )}
     </section>
   );

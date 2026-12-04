@@ -97,6 +97,11 @@ export const getSharedCards = async (req, res) => {
       getFollowingIdSet(req.userId),
     ]);
 
+    const currentUser = await findUserByIdAnyMode(req.userId);
+    const bookmarkedSet = new Set(
+      (currentUser?.bookmarkedCardIds || []).map(String)
+    );
+
     let sharedCards = [];
     let replies = [];
 
@@ -160,6 +165,8 @@ export const getSharedCards = async (req, res) => {
       );
     } else if (scope === "circle") {
       sharedCards = sharedCards.filter((c) => c.visibility === "circle");
+    } else if (scope === "bookmarked") {
+      sharedCards = sharedCards.filter((c) => bookmarkedSet.has(String(c._id)));
     }
 
     if (keyword) {
@@ -230,6 +237,7 @@ export const getSharedCards = async (req, res) => {
         photos: Array.isArray(c.photos) ? c.photos : [],
         likesCount: likes.length,
         likedByMe: likes.includes(String(req.userId)),
+        bookmarkedByMe: bookmarkedSet.has(cid),
         replies: repliesByCard.get(cid) || [],
       };
     });
@@ -490,5 +498,55 @@ export const toggleFollowAuthor = async (req, res) => {
     return res
       .status(500)
       .json({ message: "Lỗi hệ thống khi cập nhật theo dõi." });
+  }
+};
+
+export const toggleBookmarkSharedCard = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const cid = String(id);
+
+    if (isMongoConnected()) {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(404).json({ message: "Không tìm thấy thẻ chia sẻ." });
+      }
+      const card = await FeelingCard.findById(id).lean();
+      if (!card || !(await canUserAccessCardInLibrary(card, req.userId))) {
+        return res.status(404).json({ message: "Không tìm thấy thẻ chia sẻ." });
+      }
+      const user = await User.findById(req.userId);
+      if (!user) return res.status(404).json({ message: "Không tìm thấy người dùng." });
+
+      const current = (user.bookmarkedCardIds || []).map(String);
+      const exists = current.includes(cid);
+      user.bookmarkedCardIds = exists
+        ? current.filter((x) => x !== cid)
+        : [...current, cid];
+      await user.save();
+
+      return res.status(200).json({ bookmarked: !exists });
+    }
+
+    const store = getMemoryStore();
+    const card = store.feelingCards.find((c) => String(c._id) === cid);
+    if (!card || !(await canUserAccessCardInLibrary(card, req.userId))) {
+      return res.status(404).json({ message: "Không tìm thấy thẻ chia sẻ." });
+    }
+    const user = store.users.find((u) => String(u._id) === String(req.userId));
+    if (!user) return res.status(404).json({ message: "Không tìm thấy người dùng." });
+
+    const current = (user.bookmarkedCardIds || []).map(String);
+    const exists = current.includes(cid);
+    user.bookmarkedCardIds = exists
+      ? current.filter((x) => x !== cid)
+      : [...current, cid];
+    saveMemoryStore();
+
+    return res.status(200).json({ bookmarked: !exists });
+  } catch (error) {
+    console.error("Lỗi toggleBookmarkSharedCard:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi lưu thẻ vào danh sách đọc lại." });
   }
 };
