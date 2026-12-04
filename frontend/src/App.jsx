@@ -8,6 +8,7 @@ import { FeelingsScreen } from "@/components/FeelingsScreen";
 import { MoneyScreen } from "@/components/MoneyScreen";
 import { DiaryScreen } from "@/components/DiaryScreen";
 import { ShareScreen } from "@/components/ShareScreen";
+import { SettingsModal } from "@/components/SettingsModal";
 
 export default function App() {
   const [user, setUser] = useState(() => {
@@ -22,8 +23,10 @@ export default function App() {
     Boolean(localStorage.getItem(TOKEN_KEY))
   );
   const [activeTab, setActiveTab] = useState("feelings");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const toastTimerRef = useRef(null);
+  const notifiedDueRef = useRef(false);
 
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -38,6 +41,26 @@ export default function App() {
       return "vi";
     }
   });
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem("firstfeels-theme") || "system";
+    } catch {
+      return "system";
+    }
+  });
+
+  useEffect(() => {
+    if (theme === "system") {
+      delete document.documentElement.dataset.theme;
+    } else {
+      document.documentElement.dataset.theme = theme;
+    }
+    try {
+      localStorage.setItem("firstfeels-theme", theme);
+    } catch {
+      // Bỏ qua
+    }
+  }, [theme]);
 
   const handleChangeLang = (nextLang) => {
     setLang(nextLang);
@@ -60,12 +83,29 @@ export default function App() {
     if (!localStorage.getItem(TOKEN_KEY)) return;
     try {
       const res = await api.get("/notifications");
-      setNotifications(res.data.notifications || []);
+      const list = res.data.notifications || [];
+      setNotifications(list);
       setUnreadCount(res.data.unreadCount || 0);
+
+      // Phát thông báo trình duyệt nhẹ nếu người dùng bật nhắc nhở & có thẻ đến hạn
+      const dueItem = list.find((n) => n.type === "due_card");
+      if (
+        dueItem &&
+        !notifiedDueRef.current &&
+        user?.preferences?.browserReminder &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+      ) {
+        notifiedDueRef.current = true;
+        new Notification("FirstFeels", {
+          body: dueItem.message,
+          icon: "/icon.svg",
+        });
+      }
     } catch {
       // Bỏ qua khi mất mạng
     }
-  }, []);
+  }, [user?.preferences?.browserReminder]);
 
   const handleSyncOffline = useCallback(async () => {
     if (!localStorage.getItem(TOKEN_KEY)) return;
@@ -114,8 +154,15 @@ export default function App() {
     api
       .get("/auth/me")
       .then((res) => {
-        setUser(res.data.user);
-        localStorage.setItem(USER_KEY, JSON.stringify(res.data.user));
+        const fetchedUser = res.data.user;
+        setUser(fetchedUser);
+        localStorage.setItem(USER_KEY, JSON.stringify(fetchedUser));
+        if (fetchedUser?.preferences?.language) {
+          handleChangeLang(fetchedUser.preferences.language);
+        }
+        if (fetchedUser?.preferences?.theme) {
+          setTheme(fetchedUser.preferences.theme);
+        }
         fetchNotifications();
         handleSyncOffline();
       })
@@ -139,6 +186,7 @@ export default function App() {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     setUser(null);
+    setSettingsOpen(false);
     setNotifications([]);
     setUnreadCount(0);
     setActiveTab("feelings");
@@ -159,8 +207,22 @@ export default function App() {
           onSyncOffline={handleSyncOffline}
           lang={lang}
           onChangeLang={handleChangeLang}
+          onOpenSettings={() => setSettingsOpen((v) => !v)}
           showToast={showToast}
         />
+
+        {user && settingsOpen && (
+          <SettingsModal
+            user={user}
+            lang={lang}
+            theme={theme}
+            onChangeLang={handleChangeLang}
+            onChangeTheme={setTheme}
+            onUserUpdated={(updatedUser) => setUser(updatedUser)}
+            onClose={() => setSettingsOpen(false)}
+            showToast={showToast}
+          />
+        )}
 
         {checkingAuth ? (
           <div className="empty-state" style={{ paddingTop: 48 }}>
@@ -174,15 +236,22 @@ export default function App() {
               fetchNotifications();
             }}
             showToast={showToast}
+            lang={lang}
           />
         ) : (
           <main aria-live="polite">
             {activeTab === "feelings" && (
               <FeelingsScreen user={user} showToast={showToast} lang={lang} />
             )}
-            {activeTab === "diary" && <DiaryScreen showToast={showToast} />}
-            {activeTab === "money" && <MoneyScreen showToast={showToast} />}
-            {activeTab === "share" && <ShareScreen showToast={showToast} />}
+            {activeTab === "diary" && (
+              <DiaryScreen showToast={showToast} lang={lang} />
+            )}
+            {activeTab === "money" && (
+              <MoneyScreen showToast={showToast} lang={lang} />
+            )}
+            {activeTab === "share" && (
+              <ShareScreen showToast={showToast} lang={lang} />
+            )}
           </main>
         )}
       </div>

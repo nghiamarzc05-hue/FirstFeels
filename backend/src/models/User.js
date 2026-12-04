@@ -22,6 +22,15 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    preferences: {
+      language: { type: String, enum: ["vi", "ja", "en"], default: "vi" },
+      theme: { type: String, enum: ["system", "light", "dark"], default: "system" },
+      browserReminder: { type: Boolean, default: false },
+    },
+    pushSubscriptions: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: [],
+    },
   },
   {
     timestamps: true,

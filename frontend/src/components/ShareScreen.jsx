@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/axios";
 import { TOPICS } from "@/lib/constants";
+import { t } from "@/lib/i18n";
 import { avatarColorForName, formatRelativeTime } from "@/lib/utils";
 
 function SharedLibraryCard({
@@ -219,7 +220,7 @@ function SharedLibraryCard({
   );
 }
 
-export function ShareScreen({ showToast }) {
+export function ShareScreen({ showToast, lang = "vi" }) {
   const [cards, setCards] = useState([]);
   const [topicFilter, setTopicFilter] = useState("Tất cả");
   const [scope, setScope] = useState("all");
@@ -301,14 +302,10 @@ export function ShareScreen({ showToast }) {
   const filterChips = ["Tất cả", ...TOPICS];
 
   return (
-    <section aria-label="Mục Chia sẻ — Thư viện lần đầu">
+    <section aria-label={t(lang, "shareTitle")}>
       <div className="greeting">
-        <h1>Thư viện “lần đầu”</h1>
-        <p>
-          Những cảm giác lần đầu mọi người tự chọn chia sẻ. Đọc để thấy mình
-          không một mình trong cái bỡ ngỡ — và để lại vài lời nếu bạn thấy mình
-          trong đó.
-        </p>
+        <h1>{t(lang, "shareTitle")}</h1>
+        <p>{t(lang, "shareSub")}</p>
       </div>
 
       <div
@@ -318,9 +315,9 @@ export function ShareScreen({ showToast }) {
         aria-label="Phạm vi thư viện"
       >
         {[
-          { id: "all", label: "Tất cả" },
-          { id: "following", label: "Đang theo dõi" },
-          { id: "circle", label: "Vòng tròn của tôi" },
+          { id: "all", label: t(lang, "shareAll") },
+          { id: "following", label: t(lang, "shareFollowing") },
+          { id: "circle", label: t(lang, "shareCircle") },
         ].map((s) => (
           <button
             key={s.id}
@@ -363,8 +360,8 @@ export function ShareScreen({ showToast }) {
       >
         <input
           type="text"
-          placeholder="Tìm theo từ khóa (ví dụ: React, Tokyo, làm thêm)…"
-          aria-label="Tìm kiếm thẻ trong thư viện"
+          placeholder={t(lang, "shareSearchPlaceholder")}
+          aria-label={t(lang, "shareSearchPlaceholder")}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           style={{
@@ -390,8 +387,8 @@ export function ShareScreen({ showToast }) {
             fontWeight: 600,
           }}
         >
-          <option value="newest">Mới nhất</option>
-          <option value="top">Nhiều tim nhất</option>
+          <option value="newest">{t(lang, "sortNewest")}</option>
+          <option value="top">{t(lang, "sortTop")}</option>
         </select>
       </div>
 

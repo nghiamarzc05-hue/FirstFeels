@@ -637,6 +637,7 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
   const [newCircleEmails, setNewCircleEmails] = useState("");
   const [loading, setLoading] = useState(true);
   const [albumFilter, setAlbumFilter] = useState("Tất cả");
+  const [albumSearch, setAlbumSearch] = useState("");
 
   // Composer state
   const [title, setTitle] = useState("");
@@ -839,10 +840,17 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
   }, [cards]);
 
   const filteredCards = useMemo(() => {
-    if (albumFilter === "Tất cả") return cards;
-    if (albumFilter === "Đến hạn") return cards.filter((c) => c.isDue);
-    return cards.filter((c) => c.topic === albumFilter);
-  }, [cards, albumFilter]);
+    const q = albumSearch.trim().toLowerCase();
+    return cards.filter((c) => {
+      if (albumFilter === "Đến hạn" && !c.isDue) return false;
+      if (albumFilter !== "Tất cả" && albumFilter !== "Đến hạn" && c.topic !== albumFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const hay = `${c.title || ""} ${c.imagined || ""} ${c.actualFeeling || ""} ${c.afterFeeling || ""} ${c.topic || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [cards, albumFilter, albumSearch]);
 
   const today = new Date();
   const oneYearAgoStr = `${today.getDate()}/${today.getMonth() + 1}/${
@@ -1294,35 +1302,47 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
 
       {/* Đường cong cảm xúc */}
       <div className="section-title">
-        <h2>Đường cong cảm xúc</h2>
-        <span className="hint">4 tuần gần nhất</span>
+        <h2>{t(lang, "curveTitle")}</h2>
+        <span className="hint">{t(lang, "curve4w")}</span>
       </div>
       <EmotionCurveChart curve={curve} />
 
       {/* Album Trước / Sau */}
       <div className="section-title">
-        <h2>Album “Trước / Sau”</h2>
-        <span className="hint">{cards.length} thẻ lần đầu</span>
+        <h2>{t(lang, "albumTitle")}</h2>
+        <span className="hint">{cards.length}</span>
       </div>
 
       {cards.length > 0 && (
-        <div
-          className="chips"
-          style={{ marginBottom: 14 }}
-          role="group"
-          aria-label="Lọc Album"
-        >
-          {["Tất cả", "Đến hạn", ...availableTopics].map((filterItem) => (
-            <button
-              key={filterItem}
-              type="button"
-              className="chip"
-              aria-pressed={albumFilter === filterItem ? "true" : "false"}
-              onClick={() => setAlbumFilter(filterItem)}
-            >
-              {filterItem}
-            </button>
-          ))}
+        <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
+          <input
+            type="text"
+            placeholder={t(lang, "albumSearchPlaceholder")}
+            aria-label={t(lang, "albumSearchPlaceholder")}
+            value={albumSearch}
+            onChange={(e) => setAlbumSearch(e.target.value)}
+            style={{
+              width: "100%",
+              border: "1px solid var(--line)",
+              borderRadius: 999,
+              background: "var(--surface)",
+              padding: "8px 14px",
+              minHeight: 38,
+            }}
+          />
+          <div className="chips" role="group" aria-label="Lọc Album">
+            {["Tất cả", "Đến hạn", ...availableTopics].map((filterItem) => (
+              <button
+                key={filterItem}
+                type="button"
+                className="chip"
+                aria-pressed={albumFilter === filterItem ? "true" : "false"}
+                onClick={() => setAlbumFilter(filterItem)}
+              >
+                {filterItem}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 

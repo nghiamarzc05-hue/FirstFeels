@@ -44,6 +44,15 @@ Triển khai đầy đủ theo [FirstFeels — Brief v3.md](file:///c:/Users/ngh
 
 ---
 
+## 3b. Bản nâng cấp tiếp theo (PWA sâu hơn, Tìm kiếm Album/Nhật kí & Đa ngôn ngữ toàn app)
+
+- **Service Worker PWA & Nhắc nhở (`frontend/public/sw.js`):** hỗ trợ cache app shell offline, nhận sự kiện `push` (Web Push) và `notificationclick`, kết hợp Notification API trình duyệt nhắc khi có thẻ đến hạn viết phần Sau.
+- **Cài đặt cá nhân (`SettingsModal.jsx`, `PATCH /api/auth/me`, `POST /api/auth/push-subscribe`):** đổi tên hiển thị, đổi mật khẩu, bật/tắt nhắc nhở trình duyệt, chọn ngôn ngữ mặc định (`vi` / `ja` / `en`) và giao diện (`system` / `light` / `dark`).
+- **Tìm kiếm & Lọc sâu hơn:** thêm ô tìm kiếm từ khóa trong **Album Trước/Sau** và tìm kiếm từ khóa + lọc theo tháng trong **Nhật kí**.
+- **Đa ngôn ngữ toàn app (`frontend/src/lib/i18n.js`):** mở rộng từ điển đầy đủ cho các màn hình **Đăng nhập/Đăng ký**, **Cảm xúc**, **Nhật kí**, **Chi tiêu**, **Chia sẻ**, **Thông báo** và **Cài đặt** bằng Tiếng Việt, Tiếng Nhật (`日本語`) và Tiếng Anh (`English`).
+
+---
+
 ## 4. Các quyết định tự chọn & Còn thiếu gì
 
 - **Google Login ở local:** Vì không dùng tài khoản/mật khẩu thật hay OAuth secret ngoài, `POST /api/auth/google` hỗ trợ xác thực `id_token` của Google khi có `GOOGLE_CLIENT_ID`, đồng thời ở môi trường local dev cho phép nhập nhanh email Google để kiểm thử ngay.

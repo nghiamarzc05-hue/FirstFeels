@@ -18,11 +18,17 @@ const signToken = (userId) => {
 
 export const formatUser = (user) => {
   const displayName = user.displayName || user.name || "Người dùng";
+  const prefs = user.preferences || {};
   return {
     _id: String(user._id),
     displayName,
     name: displayName,
     email: user.email,
+    preferences: {
+      language: prefs.language || "vi",
+      theme: prefs.theme || "system",
+      browserReminder: Boolean(prefs.browserReminder),
+    },
     createdAt: user.createdAt,
   };
 };
@@ -244,5 +250,142 @@ export const googleLogin = async (req, res) => {
     return res
       .status(500)
       .json({ message: "Lỗi hệ thống khi đăng nhập bằng Google." });
+  }
+};
+
+export const updateProfileAndSettings = async (req, res) => {
+  try {
+    const rawName = req.body?.displayName;
+    const newPassword = req.body?.newPassword;
+    const currentPassword = req.body?.currentPassword;
+    const prefs = req.body?.preferences;
+
+    if (isMongoConnected()) {
+      const user = await User.findById(req.userId);
+      if (!user) {
+        return res.status(404).json({ message: "Không tìm thấy người dùng." });
+      }
+      if (typeof rawName === "string") {
+        const trimmed = rawName.trim();
+        if (!trimmed) {
+          return res.status(400).json({ message: "Tên hiển thị không được để trống." });
+        }
+        user.displayName = trimmed;
+      }
+      if (newPassword) {
+        if (typeof newPassword !== "string" || newPassword.length < 6) {
+          return res.status(400).json({ message: "Mật khẩu mới cần ít nhất 6 ký tự." });
+        }
+        if (!user.googleId) {
+          const ok = await bcrypt.compare(String(currentPassword || ""), user.passwordHash);
+          if (!ok) {
+            return res.status(400).json({ message: "Mật khẩu hiện tại chưa đúng." });
+          }
+        }
+        user.passwordHash = await bcrypt.hash(newPassword, 10);
+      }
+      if (prefs && typeof prefs === "object") {
+        user.preferences = {
+          language: ["vi", "ja", "en"].includes(prefs.language)
+            ? prefs.language
+            : user.preferences?.language || "vi",
+          theme: ["system", "light", "dark"].includes(prefs.theme)
+            ? prefs.theme
+            : user.preferences?.theme || "system",
+          browserReminder:
+            typeof prefs.browserReminder === "boolean"
+              ? prefs.browserReminder
+              : Boolean(user.preferences?.browserReminder),
+        };
+      }
+      await user.save();
+      return res.status(200).json({ user: formatUser(user) });
+    }
+
+    const store = getMemoryStore();
+    const idx = store.users.findIndex((u) => String(u._id) === String(req.userId));
+    if (idx === -1) {
+      return res.status(404).json({ message: "Không tìm thấy người dùng." });
+    }
+    const user = store.users[idx];
+
+    if (typeof rawName === "string") {
+      const trimmed = rawName.trim();
+      if (!trimmed) {
+        return res.status(400).json({ message: "Tên hiển thị không được để trống." });
+      }
+      user.displayName = trimmed;
+    }
+    if (newPassword) {
+      if (typeof newPassword !== "string" || newPassword.length < 6) {
+        return res.status(400).json({ message: "Mật khẩu mới cần ít nhất 6 ký tự." });
+      }
+      if (!user.googleId) {
+        const ok = await bcrypt.compare(String(currentPassword || ""), user.passwordHash);
+        if (!ok) {
+          return res.status(400).json({ message: "Mật khẩu hiện tại chưa đúng." });
+        }
+      }
+      user.passwordHash = await bcrypt.hash(newPassword, 10);
+    }
+    if (prefs && typeof prefs === "object") {
+      const curPrefs = user.preferences || {};
+      user.preferences = {
+        language: ["vi", "ja", "en"].includes(prefs.language)
+          ? prefs.language
+          : curPrefs.language || "vi",
+        theme: ["system", "light", "dark"].includes(prefs.theme)
+          ? prefs.theme
+          : curPrefs.theme || "system",
+        browserReminder:
+          typeof prefs.browserReminder === "boolean"
+            ? prefs.browserReminder
+            : Boolean(curPrefs.browserReminder),
+      };
+    }
+    user.updatedAt = new Date().toISOString();
+    saveMemoryStore();
+
+    return res.status(200).json({ user: formatUser(user) });
+  } catch (error) {
+    console.error("Lỗi updateProfileAndSettings:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi cập nhật cài đặt cá nhân." });
+  }
+};
+
+export const savePushSubscription = async (req, res) => {
+  try {
+    const subscription = req.body?.subscription;
+    if (!subscription || !subscription.endpoint) {
+      return res.status(400).json({ message: "Thiếu thông tin Push Subscription." });
+    }
+
+    if (isMongoConnected()) {
+      const user = await User.findById(req.userId);
+      if (!user) return res.status(404).json({ message: "Không tìm thấy người dùng." });
+      const exists = (user.pushSubscriptions || []).some(
+        (s) => s.endpoint === subscription.endpoint
+      );
+      if (!exists) {
+        user.pushSubscriptions.push(subscription);
+        await user.save();
+      }
+      return res.status(200).json({ saved: true });
+    }
+
+    const store = getMemoryStore();
+    const user = store.users.find((u) => String(u._id) === String(req.userId));
+    if (!user) return res.status(404).json({ message: "Không tìm thấy người dùng." });
+    if (!Array.isArray(user.pushSubscriptions)) user.pushSubscriptions = [];
+    if (!user.pushSubscriptions.some((s) => s.endpoint === subscription.endpoint)) {
+      user.pushSubscriptions.push(subscription);
+      saveMemoryStore();
+    }
+    return res.status(200).json({ saved: true });
+  } catch (error) {
+    console.error("Lỗi savePushSubscription:", error);
+    return res.status(500).json({ message: "Không lưu được đăng ký thông báo đẩy." });
   }
 };

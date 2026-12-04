@@ -14,6 +14,7 @@ export function TopBar({
   onSyncOffline,
   lang = "vi",
   onChangeLang,
+  onOpenSettings,
   showToast,
 }) {
   const [notifOpen, setNotifOpen] = useState(false);
@@ -150,8 +151,19 @@ export function TopBar({
                 disabled={exporting}
                 title="Xuất toàn bộ thẻ cảm xúc & nhật kí ra file JSON"
               >
-                {exporting ? "…" : "Xuất"}
+                {exporting ? "…" : t(lang, "exportBtn")}
               </button>
+
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  className="logout-btn"
+                  onClick={onOpenSettings}
+                  title={t(lang, "settingsBtn")}
+                >
+                  {t(lang, "settingsBtn")}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -159,7 +171,7 @@ export function TopBar({
                 onClick={onLogout}
                 title={`Đăng xuất (${user.email})`}
               >
-                Thoát
+                {t(lang, "logoutBtn")}
               </button>
             </>
           )}
@@ -212,18 +224,18 @@ export function TopBar({
               marginBottom: 8,
             }}
           >
-            <strong style={{ fontSize: 14 }}>Thông báo của bạn</strong>
+            <strong style={{ fontSize: 14 }}>{t(lang, "notifTitle")}</strong>
             <button
               type="button"
               className="btn-subtle"
               onClick={() => setNotifOpen(false)}
             >
-              Đóng
+              {t(lang, "close")}
             </button>
           </div>
           {notifications.length === 0 ? (
             <p className="meta" style={{ margin: 0 }}>
-              Chưa có thông báo mới — mọi thứ vẫn yên tĩnh.
+              {t(lang, "notifEmpty")}
             </p>
           ) : (
             <div style={{ display: "grid", gap: 8 }}>

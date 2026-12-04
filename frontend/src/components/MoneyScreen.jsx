@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/axios";
+import { t } from "@/lib/i18n";
 import {
   CATEGORY_COLORS,
   EXPENSE_CATEGORIES,
@@ -7,7 +8,7 @@ import {
 } from "@/lib/constants";
 import { formatDayMonth, formatYen, toLocalDateString } from "@/lib/utils";
 
-export function MoneyScreen({ showToast }) {
+export function MoneyScreen({ showToast, lang = "vi" }) {
   const today = new Date();
   const defaultMonth = `${today.getFullYear()}-${String(
     today.getMonth() + 1
@@ -193,10 +194,9 @@ export function MoneyScreen({ showToast }) {
         }}
       >
         <div>
-          <h1>Quản lí chi tiêu</h1>
+          <h1>{t(lang, "moneyTitle")}</h1>
           <p>
-            Tổng kết tháng {monthNum}/{yearNum} · Thu, chi và các khoản cố định
-            (¥).
+            {monthNum}/{yearNum} (¥)
           </p>
         </div>
         <input
@@ -229,26 +229,27 @@ export function MoneyScreen({ showToast }) {
           <path d="M8 10V7a4 4 0 0 1 8 0v3" />
         </svg>
         <div>
-          <strong>Mục này chỉ mình bạn thấy</strong>
-          <span>
-            Chi tiêu riêng tư tuyệt đối — không có nút hay API chia sẻ lên Thư
-            viện trong mọi trường hợp.
-          </span>
+          <strong>{t(lang, "moneyBannerTitle")}</strong>
+          <span>{t(lang, "moneyBannerSub")}</span>
         </div>
       </div>
 
       {/* Tổng kết tháng */}
       <div className="money-summary">
         <div className="money-box">
-          <div className="k">Tổng thu tháng {monthNum}</div>
+          <div className="k">
+            {t(lang, "moneyIncome")} {monthNum}
+          </div>
           <div className="v in">{formatYen(summary.totalIncome)}</div>
         </div>
         <div className="money-box">
-          <div className="k">Tổng chi tháng {monthNum}</div>
+          <div className="k">
+            {t(lang, "moneyExpense")} {monthNum}
+          </div>
           <div className="v out">{formatYen(summary.totalExpense)}</div>
         </div>
         <div className="money-box">
-          <div className="k">Còn lại</div>
+          <div className="k">{t(lang, "moneyBalance")}</div>
           <div
             className="v"
             style={{

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import api, { TOKEN_KEY, USER_KEY } from "@/lib/axios";
+import { t } from "@/lib/i18n";
 
-export function AuthScreen({ onAuthSuccess, showToast }) {
+export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
   const [mode, setMode] = useState("login");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -93,12 +94,8 @@ export function AuthScreen({ onAuthSuccess, showToast }) {
   return (
     <main className="auth-wrap" aria-label="Đăng nhập hoặc Đăng ký">
       <div className="greeting" style={{ paddingBottom: 14 }}>
-        <h1>Góc lưu giữ những bỡ ngỡ đầu tiên</h1>
-        <p>
-          Khi đã quen một việc rồi, ta thường quên mất lúc mới bắt đầu mình từng
-          run và háo hức thế nào. Đăng nhập để giữ lại những khoảnh khắc ấy cho
-          riêng bạn.
-        </p>
+        <h1>{t(lang, "authHeadline")}</h1>
+        <p>{t(lang, "authSub")}</p>
       </div>
 
       <section className="card composer" style={{ marginTop: 12 }}>
@@ -110,7 +107,7 @@ export function AuthScreen({ onAuthSuccess, showToast }) {
             className={`auth-tab ${mode === "login" ? "active" : ""}`}
             onClick={() => switchMode("login")}
           >
-            Đăng nhập
+            {t(lang, "loginTab")}
           </button>
           <button
             type="button"
@@ -119,7 +116,7 @@ export function AuthScreen({ onAuthSuccess, showToast }) {
             className={`auth-tab ${mode === "register" ? "active" : ""}`}
             onClick={() => switchMode("register")}
           >
-            Tạo tài khoản
+            {t(lang, "registerTab")}
           </button>
         </div>
 
@@ -179,10 +176,10 @@ export function AuthScreen({ onAuthSuccess, showToast }) {
               disabled={submitting}
             >
               {submitting
-                ? "Đang xử lý…"
+                ? "…"
                 : mode === "login"
-                ? "Vào không gian của bạn"
-                : "Đăng ký tài khoản mới"}
+                ? t(lang, "loginSubmit")
+                : t(lang, "registerSubmit")}
             </button>
           </div>
         </form>
@@ -208,7 +205,7 @@ export function AuthScreen({ onAuthSuccess, showToast }) {
               onClick={() => setGooglePromptOpen(true)}
               disabled={submitting}
             >
-              <span style={{ fontWeight: 800 }}>G</span> Đăng nhập nhanh bằng Google
+              <span style={{ fontWeight: 800 }}>G</span> {t(lang, "googleBtn")}
             </button>
           ) : (
             <form onSubmit={handleGoogleLogin} style={{ display: "grid", gap: 8 }}>
@@ -248,10 +245,7 @@ export function AuthScreen({ onAuthSuccess, showToast }) {
         </div>
       </section>
 
-      <p className="lib-note">
-        Mọi thẻ cảm xúc, nhật kí và chi tiêu đều riêng tư mặc định — chỉ mình
-        bạn nhìn thấy trừ những thẻ bạn chủ động bật chia sẻ.
-      </p>
+      <p className="lib-note">{t(lang, "authFooter")}</p>
     </main>
   );
 }

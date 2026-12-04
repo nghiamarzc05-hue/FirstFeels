@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import api from "@/lib/axios";
+import { t } from "@/lib/i18n";
 import { enqueueOfflineItem } from "@/lib/offlineQueue";
 import {
   compressImageFile,
@@ -7,9 +8,11 @@ import {
   toLocalDateString,
 } from "@/lib/utils";
 
-export function DiaryScreen({ showToast }) {
+export function DiaryScreen({ showToast, lang = "vi" }) {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [monthFilter, setMonthFilter] = useState("");
 
   const [date, setDate] = useState(() => toLocalDateString());
   const [title, setTitle] = useState("");
@@ -38,6 +41,26 @@ export function DiaryScreen({ showToast }) {
   }, [fetchDiary]);
 
   const existingForDate = entries.find((e) => e.date === date);
+
+  const availableMonths = useMemo(() => {
+    const set = new Set();
+    entries.forEach((e) => {
+      if (e.date && e.date.length >= 7) set.add(e.date.slice(0, 7));
+    });
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [entries]);
+
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return entries.filter((e) => {
+      if (monthFilter && !String(e.date || "").startsWith(monthFilter)) {
+        return false;
+      }
+      if (!q) return true;
+      const hay = `${e.title || ""} ${e.mood || ""} ${e.content || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [entries, searchQuery, monthFilter]);
 
   const loadEntryIntoForm = (entry) => {
     setDate(entry.date);
@@ -176,10 +199,10 @@ export function DiaryScreen({ showToast }) {
   };
 
   return (
-    <section aria-label="Mục Nhật kí">
+    <section aria-label={t(lang, "diaryTitle")}>
       <div className="greeting">
-        <h1>Nhật kí</h1>
-        <p>Mỗi ngày một bài — kể lại chuyện trong ngày, kèm vài tấm ảnh.</p>
+        <h1>{t(lang, "diaryTitle")}</h1>
+        <p>{t(lang, "diarySub")}</p>
       </div>
 
       <section
@@ -357,19 +380,67 @@ export function DiaryScreen({ showToast }) {
       </section>
 
       <div className="section-title">
-        <h2>Các ngày đã viết</h2>
-        <span className="hint">{entries.length} bài nhật kí</span>
+        <h2>{t(lang, "diaryListTitle")}</h2>
+        <span className="hint">{filteredEntries.length}</span>
       </div>
+
+      {entries.length > 0 && (
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            marginBottom: 14,
+            flexWrap: "wrap",
+          }}
+        >
+          <input
+            type="text"
+            placeholder={t(lang, "diarySearchPlaceholder")}
+            aria-label={t(lang, "diarySearchPlaceholder")}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            style={{
+              flex: 1,
+              minWidth: 160,
+              border: "1px solid var(--line)",
+              borderRadius: 999,
+              background: "var(--surface)",
+              padding: "8px 14px",
+              minHeight: 38,
+            }}
+          />
+          <select
+            aria-label={t(lang, "diaryAllMonths")}
+            value={monthFilter}
+            onChange={(e) => setMonthFilter(e.target.value)}
+            style={{
+              border: "1px solid var(--line)",
+              borderRadius: 999,
+              background: "var(--surface)",
+              padding: "8px 12px",
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+          >
+            <option value="">{t(lang, "diaryAllMonths")}</option>
+            {availableMonths.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {loading ? (
         <div className="card empty-state">Đang tải nhật kí…</div>
-      ) : entries.length === 0 ? (
+      ) : filteredEntries.length === 0 ? (
         <div className="card empty-state">
-          Chưa có bài nhật kí nào. Viết vài dòng giữ lại câu chuyện hôm nay nhé.
+          Chưa có bài nhật kí nào khớp tìm kiếm.
         </div>
       ) : (
         <div id="diaryList">
-          {entries.map((entry) => (
+          {filteredEntries.map((entry) => (
             <article className="card diary-entry" key={entry._id}>
               <div className="row-top">
                 <span className="meta">Ngày {formatShortDate(entry.date)}</span>

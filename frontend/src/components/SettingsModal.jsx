@@ -1,0 +1,194 @@
+import { useState } from "react";
+import api, { USER_KEY } from "@/lib/axios";
+import { t } from "@/lib/i18n";
+
+export function SettingsModal({
+  user,
+  lang,
+  theme,
+  onChangeLang,
+  onChangeTheme,
+  onUserUpdated,
+  onClose,
+  showToast,
+}) {
+  const [displayName, setDisplayName] = useState(user?.displayName || "");
+  const [browserReminder, setBrowserReminder] = useState(
+    Boolean(user?.preferences?.browserReminder)
+  );
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const handleToggleBrowserReminder = async () => {
+    const next = !browserReminder;
+    if (next && "Notification" in window) {
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") {
+          showToast("Trình duyệt chưa cấp quyền thông báo");
+          return;
+        }
+        if ("serviceWorker" in navigator) {
+          const reg = await navigator.serviceWorker.ready;
+          if (reg.pushManager && import.meta.env.VITE_VAPID_PUBLIC_KEY) {
+            const sub = await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: import.meta.env.VITE_VAPID_PUBLIC_KEY,
+            });
+            await api.post("/auth/push-subscribe", { subscription: sub });
+          }
+        }
+      } catch {
+        // Vẫn cho phép bật nhắc nhở Notification API cục bộ
+      }
+    }
+    setBrowserReminder(next);
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!displayName.trim()) {
+      showToast("Tên hiển thị không được để trống");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await api.patch("/auth/me", {
+        displayName: displayName.trim(),
+        ...(newPassword ? { currentPassword, newPassword } : {}),
+        preferences: {
+          language: lang,
+          theme,
+          browserReminder,
+        },
+      });
+      localStorage.setItem(USER_KEY, JSON.stringify(res.data.user));
+      onUserUpdated(res.data.user);
+      setCurrentPassword("");
+      setNewPassword("");
+      showToast("Đã lưu cài đặt cá nhân");
+      onClose();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không lưu được cài đặt");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section
+      className="card"
+      aria-label={t(lang, "settingsTitle")}
+      style={{ marginTop: 12, border: "1.5px solid var(--teal)" }}
+    >
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 12,
+        }}
+      >
+        <strong style={{ fontSize: 16, fontFamily: '"Lora", serif' }}>
+          {t(lang, "settingsTitle")}
+        </strong>
+        <button type="button" className="btn-subtle" onClick={onClose}>
+          {t(lang, "close")}
+        </button>
+      </div>
+
+      <form onSubmit={handleSave} noValidate>
+        <div className="field">
+          <label htmlFor="set-name">{t(lang, "displayNameLabel")}</label>
+          <input
+            id="set-name"
+            type="text"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+          />
+        </div>
+
+        <div className="mini-form" style={{ marginBottom: 12 }}>
+          <div>
+            <label htmlFor="set-lang">{t(lang, "settingsLang")}</label>
+            <select
+              id="set-lang"
+              value={lang}
+              onChange={(e) => onChangeLang(e.target.value)}
+            >
+              <option value="vi">Tiếng Việt</option>
+              <option value="ja">日本語</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="set-theme">{t(lang, "settingsTheme")}</label>
+            <select
+              id="set-theme"
+              value={theme}
+              onChange={(e) => onChangeTheme(e.target.value)}
+            >
+              <option value="system">{t(lang, "themeSystem")}</option>
+              <option value="light">{t(lang, "themeLight")}</option>
+              <option value="dark">{t(lang, "themeDark")}</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="switch-row" style={{ marginBottom: 12 }}>
+          <div className="txt">
+            <strong>PWA / Web Push</strong>
+            <span>{t(lang, "settingsReminder")}</span>
+          </div>
+          <button
+            type="button"
+            className="switch"
+            role="switch"
+            aria-checked={browserReminder ? "true" : "false"}
+            onClick={handleToggleBrowserReminder}
+          />
+        </div>
+
+        <div
+          style={{
+            paddingTop: 10,
+            borderTop: "1px solid var(--line)",
+            marginBottom: 12,
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+            Đổi mật khẩu (để trống nếu giữ nguyên)
+          </div>
+          <div className="mini-form">
+            <div>
+              <input
+                type="password"
+                placeholder="Mật khẩu hiện tại"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+              />
+            </div>
+            <div>
+              <input
+                type="password"
+                placeholder="Mật khẩu mới (≥6 ký tự)"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <button type="button" className="btn-subtle" onClick={onClose}>
+            {t(lang, "cancel")}
+          </button>
+          <button type="submit" className="btn" disabled={saving}>
+            {saving ? "…" : t(lang, "settingsSave")}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
