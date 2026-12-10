@@ -315,11 +315,14 @@ export function ShareScreen({ showToast, lang = "vi" }) {
     try {
       const res = await api.post(`/share/${cardId}/bookmark`);
       const bookmarked = Boolean(res.data.bookmarked);
-      setCards((prev) =>
-        prev.map((c) =>
+      setCards((prev) => {
+        if (!bookmarked && scope === "bookmarked") {
+          return prev.filter((c) => c._id !== cardId);
+        }
+        return prev.map((c) =>
           c._id === cardId ? { ...c, bookmarkedByMe: bookmarked } : c
-        )
-      );
+        );
+      });
       showToast(
         bookmarked
           ? "Đã lưu thẻ vào danh sách đọc lại (riêng tư)"
@@ -334,11 +337,14 @@ export function ShareScreen({ showToast, lang = "vi" }) {
     try {
       const res = await api.post(`/share/follow/${targetUserId}`);
       const following = Boolean(res.data.following);
-      setCards((prev) =>
-        prev.map((c) =>
+      setCards((prev) => {
+        if (!following && scope === "following") {
+          return prev.filter((c) => c.userId !== targetUserId);
+        }
+        return prev.map((c) =>
           c.userId === targetUserId ? { ...c, isFollowingAuthor: following } : c
-        )
-      );
+        );
+      });
       showToast(
         following
           ? "Đã theo dõi nhẹ — khi có thẻ mới của người này app sẽ báo bạn"

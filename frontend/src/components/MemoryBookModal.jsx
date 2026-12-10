@@ -1,7 +1,21 @@
+import { useEffect } from "react";
 import { formatShortDate } from "@/lib/utils";
 
 export function MemoryBookModal({ user, cards, yearReview, onClose }) {
   const year = yearReview?.year || new Date().getFullYear();
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onClose]);
 
   return (
     <div

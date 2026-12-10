@@ -188,6 +188,13 @@ export const googleLogin = async (req, res) => {
           .status(401)
           .json({ message: "Client ID Google không khớp cấu hình." });
       }
+      const isEmailVerified =
+        payload.email_verified === true || payload.email_verified === "true";
+      if (!isEmailVerified) {
+        return res
+          .status(401)
+          .json({ message: "Tài khoản Google chưa xác minh email." });
+      }
       email = String(payload.email || "").trim().toLowerCase();
       displayName =
         String(payload.name || payload.given_name || "").trim() ||
@@ -219,9 +226,17 @@ export const googleLogin = async (req, res) => {
           passwordHash: randomHash,
           googleId,
         });
-      } else if (googleId && !user.googleId) {
-        user.googleId = googleId;
-        await user.save();
+      } else {
+        if (!credential && !user.googleId) {
+          return res.status(409).json({
+            message:
+              "Email này đã đăng ký bằng mật khẩu, vui lòng đăng nhập bằng mật khẩu.",
+          });
+        }
+        if (googleId && !user.googleId) {
+          user.googleId = googleId;
+          await user.save();
+        }
       }
       const token = signToken(user._id);
       return res.status(200).json({ token, user: formatUser(user) });
@@ -242,6 +257,11 @@ export const googleLogin = async (req, res) => {
       };
       store.users.push(user);
       saveMemoryStore();
+    } else if (!credential && !user.googleId) {
+      return res.status(409).json({
+        message:
+          "Email này đã đăng ký bằng mật khẩu, vui lòng đăng nhập bằng mật khẩu.",
+      });
     }
     const token = signToken(user._id);
     return res.status(200).json({ token, user: formatUser(user) });

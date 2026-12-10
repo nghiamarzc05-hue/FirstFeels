@@ -66,6 +66,23 @@ app.use("/api/share", shareRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/circles", circlesRouter);
 
+app.use("/api", (req, res) => {
+  res.status(404).json({ message: "Không tìm thấy đường dẫn API." });
+});
+
+app.use((err, req, res, next) => {
+  if (err?.type === "entity.too.large") {
+    return res
+      .status(413)
+      .json({ message: "Dữ liệu hoặc ảnh đính kèm quá lớn (tối đa 12MB)." });
+  }
+  if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
+    return res.status(400).json({ message: "Dữ liệu JSON gửi lên không hợp lệ." });
+  }
+  console.error("Unhandled Express error:", err);
+  return res.status(500).json({ message: "Lỗi máy chủ nội bộ." });
+});
+
 if (!process.env.VERCEL) {
   connectDB().then(() => {
     app.listen(PORT, () => {

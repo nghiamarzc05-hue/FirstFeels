@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import mongoose from "mongoose";
 import Circle from "../models/Circle.js";
+import FeelingCard from "../models/FeelingCard.js";
 import User from "../models/User.js";
 import { isMongoConnected } from "../config/db.js";
 import { getMemoryStore, saveMemoryStore } from "../config/memoryStore.js";
@@ -233,6 +234,10 @@ export const deleteCircle = async (req, res) => {
       if (!deleted) {
         return res.status(404).json({ message: "Không tìm thấy vòng tròn." });
       }
+      await FeelingCard.updateMany(
+        { userId: req.userId, circleIds: String(id) },
+        { $pull: { circleIds: String(id) } }
+      );
       return res.status(200).json({ message: "Đã xoá vòng tròn." });
     }
 
@@ -244,6 +249,14 @@ export const deleteCircle = async (req, res) => {
       return res.status(404).json({ message: "Không tìm thấy vòng tròn." });
     }
     store.circles.splice(idx, 1);
+    (store.feelingCards || []).forEach((card) => {
+      if (
+        String(card.userId) === String(req.userId) &&
+        Array.isArray(card.circleIds)
+      ) {
+        card.circleIds = card.circleIds.filter((cid) => String(cid) !== String(id));
+      }
+    });
     saveMemoryStore();
     return res.status(200).json({ message: "Đã xoá vòng tròn." });
   } catch (error) {
