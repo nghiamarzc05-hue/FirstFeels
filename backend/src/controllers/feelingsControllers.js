@@ -4,6 +4,8 @@ import FeelingCard from "../models/FeelingCard.js";
 import CardReply from "../models/CardReply.js";
 import Circle from "../models/Circle.js";
 import Follow from "../models/Follow.js";
+import Notification from "../models/Notification.js";
+import User from "../models/User.js";
 import { isMongoConnected } from "../config/db.js";
 import { getMemoryStore, saveMemoryStore } from "../config/memoryStore.js";
 import { findUserByIdAnyMode } from "./authControllers.js";
@@ -632,7 +634,14 @@ export const deleteFeelingCard = async (req, res) => {
       if (!deleted) {
         return res.status(404).json({ message: "Không tìm thấy thẻ cảm xúc." });
       }
-      await CardReply.deleteMany({ cardId: id });
+      await Promise.all([
+        CardReply.deleteMany({ cardId: id }),
+        Notification.deleteMany({ cardId: String(id) }),
+        User.updateMany(
+          { bookmarkedCardIds: String(id) },
+          { $pull: { bookmarkedCardIds: String(id) } }
+        ),
+      ]);
       return res.status(200).json({ message: "Đã xoá thẻ cảm xúc." });
     }
 
@@ -644,9 +653,19 @@ export const deleteFeelingCard = async (req, res) => {
       return res.status(404).json({ message: "Không tìm thấy thẻ cảm xúc." });
     }
     store.feelingCards.splice(idx, 1);
-    store.cardReplies = store.cardReplies.filter(
+    store.cardReplies = (store.cardReplies || []).filter(
       (r) => String(r.cardId) !== String(id)
     );
+    store.notifications = (store.notifications || []).filter(
+      (n) => String(n.cardId) !== String(id)
+    );
+    (store.users || []).forEach((u) => {
+      if (Array.isArray(u.bookmarkedCardIds)) {
+        u.bookmarkedCardIds = u.bookmarkedCardIds.filter(
+          (cid) => String(cid) !== String(id)
+        );
+      }
+    });
     saveMemoryStore();
 
     return res.status(200).json({ message: "Đã xoá thẻ cảm xúc." });

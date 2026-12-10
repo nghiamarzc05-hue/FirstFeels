@@ -225,6 +225,7 @@ export const googleLogin = async (req, res) => {
           email,
           passwordHash: randomHash,
           googleId,
+          hasPassword: false,
         });
       } else {
         if (!credential && !user.googleId) {
@@ -252,6 +253,7 @@ export const googleLogin = async (req, res) => {
         email,
         passwordHash: randomHash,
         googleId,
+        hasPassword: false,
         createdAt: now,
         updatedAt: now,
       };
@@ -296,13 +298,16 @@ export const updateProfileAndSettings = async (req, res) => {
         if (typeof newPassword !== "string" || newPassword.length < 6) {
           return res.status(400).json({ message: "Mật khẩu mới cần ít nhất 6 ký tự." });
         }
-        if (!user.googleId) {
+        const needsCurrentCheck =
+          user.hasPassword !== undefined ? Boolean(user.hasPassword) : !user.googleId;
+        if (needsCurrentCheck) {
           const ok = await bcrypt.compare(String(currentPassword || ""), user.passwordHash);
           if (!ok) {
             return res.status(400).json({ message: "Mật khẩu hiện tại chưa đúng." });
           }
         }
         user.passwordHash = await bcrypt.hash(newPassword, 10);
+        user.hasPassword = true;
       }
       if (prefs && typeof prefs === "object") {
         user.preferences = {
@@ -340,13 +345,16 @@ export const updateProfileAndSettings = async (req, res) => {
       if (typeof newPassword !== "string" || newPassword.length < 6) {
         return res.status(400).json({ message: "Mật khẩu mới cần ít nhất 6 ký tự." });
       }
-      if (!user.googleId) {
+      const needsCurrentCheck =
+        user.hasPassword !== undefined ? Boolean(user.hasPassword) : !user.googleId;
+      if (needsCurrentCheck) {
         const ok = await bcrypt.compare(String(currentPassword || ""), user.passwordHash);
         if (!ok) {
           return res.status(400).json({ message: "Mật khẩu hiện tại chưa đúng." });
         }
       }
       user.passwordHash = await bcrypt.hash(newPassword, 10);
+      user.hasPassword = true;
     }
     if (prefs && typeof prefs === "object") {
       const curPrefs = user.preferences || {};

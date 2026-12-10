@@ -22,6 +22,10 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    hasPassword: {
+      type: Boolean,
+      default: true,
+    },
     preferences: {
       language: { type: String, enum: ["vi", "ja", "en"], default: "vi" },
       theme: { type: String, enum: ["system", "light", "dark"], default: "system" },
