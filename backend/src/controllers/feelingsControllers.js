@@ -525,11 +525,15 @@ export const updateFeelingCard = async (req, res) => {
       if (!existing) {
         return res.status(404).json({ message: "Không tìm thấy thẻ cảm xúc." });
       }
+      const wasShared = Boolean(existing.shared);
       if (updates.shared && !updates.topic && !existing.topic) {
         updates.topic = "Khác";
       }
       Object.assign(existing, updates);
       await existing.save();
+      if (updates.shared && !wasShared) {
+        await notifyFollowersOnNewSharedCard(req.userId, existing);
+      }
       return res
         .status(200)
         .json({ card: serializeFeelingCard(existing, req.userId) });
@@ -551,6 +555,7 @@ export const updateFeelingCard = async (req, res) => {
         ? updates.topic
         : current.topic;
 
+    const wasShared = Boolean(current.shared);
     store.feelingCards[idx] = {
       ...current,
       ...updates,
@@ -564,6 +569,10 @@ export const updateFeelingCard = async (req, res) => {
       updatedAt: new Date().toISOString(),
     };
     saveMemoryStore();
+
+    if (updates.shared && !wasShared) {
+      await notifyFollowersOnNewSharedCard(req.userId, store.feelingCards[idx]);
+    }
 
     return res
       .status(200)

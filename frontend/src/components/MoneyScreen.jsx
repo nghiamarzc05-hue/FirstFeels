@@ -287,9 +287,9 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
 
       {/* Chi theo danh mục */}
       <div className="section-title">
-        <h2>Chi theo danh mục</h2>
+        <h2>{t(lang, "moneyByCat")}</h2>
         <span className="hint">
-          Tháng {monthNum}/{yearNum}
+          {monthNum}/{yearNum}
         </span>
       </div>
       <section className="card" aria-label="Chi tiêu theo danh mục">
@@ -322,13 +322,13 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
 
       {/* Khoản cố định hằng tháng */}
       <div className="section-title">
-        <h2>Khoản cố định hằng tháng</h2>
+        <h2>{t(lang, "moneyFixed")}</h2>
         <button
           type="button"
           className="btn-subtle"
           onClick={() => setShowRecurringForm((v) => !v)}
         >
-          {showRecurringForm ? "Đóng form" : "+ Khai báo khoản cố định"}
+          {showRecurringForm ? t(lang, "close") : t(lang, "moneyAddFixed")}
         </button>
       </div>
       <section
@@ -469,8 +469,8 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
 
       {/* Thêm giao dịch mới */}
       <div className="section-title">
-        <h2>Thêm giao dịch</h2>
-        <span className="hint">Tự cập nhật tổng tiền</span>
+        <h2>{t(lang, "moneyAddTx")}</h2>
+        <span className="hint">¥</span>
       </div>
       <section className="card" aria-label="Thêm giao dịch thu chi">
         <form className="mini-form" onSubmit={handleAddTransaction} noValidate>
@@ -536,7 +536,7 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
           </div>
           <div className="actions">
             <button type="submit" className="btn" disabled={savingTx}>
-              {savingTx ? "Đang thêm…" : "Thêm giao dịch"}
+              {savingTx ? "…" : t(lang, "moneyAddTx")}
             </button>
           </div>
         </form>
@@ -544,8 +544,8 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
 
       {/* Giao dịch gần đây */}
       <div className="section-title">
-        <h2>Giao dịch gần đây</h2>
-        <span className="hint">{transactions.length} giao dịch</span>
+        <h2>{t(lang, "moneyRecent")}</h2>
+        <span className="hint">{transactions.length}</span>
       </div>
       <section className="card" aria-label="Danh sách giao dịch gần đây">
         {transactions.length === 0 ? (

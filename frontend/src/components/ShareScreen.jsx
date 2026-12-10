@@ -6,6 +6,7 @@ import { avatarColorForName, formatRelativeTime } from "@/lib/utils";
 
 function SharedLibraryCard({
   card,
+  lang = "vi",
   onToggleLike,
   onToggleBookmark,
   onToggleFollow,
@@ -211,7 +212,8 @@ function SharedLibraryCard({
       {/* Khu vực trả lời tự do dưới mỗi thẻ */}
       <div className="replies">
         <div className="rp-title">
-          Trả lời {card.replies.length > 0 ? `(${card.replies.length})` : ""}
+          {t(lang, "replyTitle")}{" "}
+          {card.replies.length > 0 ? `(${card.replies.length})` : ""}
         </div>
 
         <div className="reply-list">
@@ -233,7 +235,7 @@ function SharedLibraryCard({
         <form className="reply-form" onSubmit={handleReplySubmit}>
           <input
             type="text"
-            placeholder="Viết trả lời của bạn…"
+            placeholder={t(lang, "replyPlaceholder")}
             aria-label={`Viết trả lời cho bài ${card.title}`}
             autoComplete="off"
             value={replyText}
@@ -241,7 +243,7 @@ function SharedLibraryCard({
             disabled={sending}
           />
           <button type="submit" disabled={sending}>
-            {sending ? "…" : "Gửi"}
+            {sending ? "…" : t(lang, "replySend")}
           </button>
         </form>
       </div>
@@ -455,6 +457,7 @@ export function ShareScreen({ showToast, lang = "vi" }) {
             <SharedLibraryCard
               key={card._id}
               card={card}
+              lang={lang}
               onToggleLike={handleToggleLike}
               onToggleBookmark={handleToggleBookmark}
               onToggleFollow={handleToggleFollow}

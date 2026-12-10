@@ -14,7 +14,7 @@ import {
   toLocalDateString,
 } from "@/lib/utils";
 
-function EmotionCurveChart({ curve }) {
+function EmotionCurveChart({ curve, lang = "vi" }) {
   const [viewMode, setViewMode] = useState("4w");
   const weeks = curve?.weeks || [];
   const monthly = curve?.monthly || [];
@@ -71,7 +71,7 @@ function EmotionCurveChart({ curve }) {
           aria-pressed={viewMode === "4w" ? "true" : "false"}
           onClick={() => setViewMode("4w")}
         >
-          4 tuần
+          {t(lang, "curve4w")}
         </button>
         <button
           type="button"
@@ -79,7 +79,7 @@ function EmotionCurveChart({ curve }) {
           aria-pressed={viewMode === "month" ? "true" : "false"}
           onClick={() => setViewMode("month")}
         >
-          Theo tháng
+          {t(lang, "curveMonth")}
         </button>
         <button
           type="button"
@@ -87,7 +87,7 @@ function EmotionCurveChart({ curve }) {
           aria-pressed={viewMode === "topic" ? "true" : "false"}
           onClick={() => setViewMode("topic")}
         >
-          Theo chủ đề
+          {t(lang, "curveTopic")}
         </button>
       </div>
 
@@ -1340,7 +1340,7 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
         <h2>{t(lang, "curveTitle")}</h2>
         <span className="hint">{t(lang, "curve4w")}</span>
       </div>
-      <EmotionCurveChart curve={curve} />
+      <EmotionCurveChart curve={curve} lang={lang} />
 
       {/* Album Trước / Sau */}
       <div className="section-title">
