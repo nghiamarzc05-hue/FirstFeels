@@ -338,13 +338,18 @@ function AlbumCard({ card, onRefresh, showToast }) {
                   card.afterAt
                 )}`
               : `Ghi ngày ${formatShortDate(card.createdAt)}`}{" "}
-            · {card.shared ? "Đã chia sẻ vào Thư viện" : "Riêng tư"}
+            ·{" "}
+            {card.visibility === "public" || card.shared
+              ? "Đã chia sẻ vào Thư viện"
+              : card.visibility === "circle"
+              ? "Vòng tròn riêng tư"
+              : "Riêng tư"}
           </div>
         </div>
 
         {!hasAfter && card.isDue ? (
           <span className="tag tag-due">Đến hạn — chờ viết phần Sau</span>
-        ) : card.shared ? (
+        ) : card.shared || card.visibility === "circle" ? (
           <span
             className="heart-btn"
             aria-label={`${card.likesCount} lượt thả tim`}
@@ -615,9 +620,13 @@ function AlbumCard({ card, onRefresh, showToast }) {
           <button
             type="button"
             className="btn-subtle"
-            onClick={() => handleToggleShare(!card.shared)}
+            onClick={() =>
+              handleToggleShare(!(card.shared || card.visibility === "circle"))
+            }
           >
-            {card.shared ? "Rút khỏi Thư viện" : "Chia sẻ lên Thư viện"}
+            {card.shared || card.visibility === "circle"
+              ? "Rút về Riêng tư"
+              : "Chia sẻ lên Thư viện"}
           </button>
         </div>
 

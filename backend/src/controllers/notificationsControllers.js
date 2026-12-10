@@ -183,6 +183,8 @@ export const exportPersonalData = async (req, res) => {
         afterStrangeLevel: c.afterStrangeLevel,
         afterAt: c.afterAt || null,
         shared: Boolean(c.shared),
+        visibility: c.visibility || (c.shared ? "public" : "private"),
+        circleIds: Array.isArray(c.circleIds) ? c.circleIds : [],
         photos: Array.isArray(c.photos) ? c.photos : [],
         createdAt: c.createdAt,
       })),

@@ -111,6 +111,7 @@ export const getSharedCards = async (req, res) => {
         $or: [
           { shared: true },
           { visibility: "public" },
+          { visibility: "circle", userId: req.userId },
           ...(circleIdArray.length > 0
             ? [{ visibility: "circle", circleIds: { $in: circleIdArray } }]
             : []),
@@ -454,6 +455,11 @@ export const toggleFollowAuthor = async (req, res) => {
       return res
         .status(400)
         .json({ message: "Bạn không thể tự theo dõi chính mình." });
+    }
+
+    const targetExists = await findUserByIdAnyMode(targetUserId);
+    if (!targetExists) {
+      return res.status(404).json({ message: "Không tìm thấy tác giả." });
     }
 
     if (isMongoConnected()) {

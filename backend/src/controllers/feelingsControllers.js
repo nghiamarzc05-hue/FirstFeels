@@ -2,6 +2,7 @@ import crypto from "crypto";
 import mongoose from "mongoose";
 import FeelingCard from "../models/FeelingCard.js";
 import CardReply from "../models/CardReply.js";
+import Circle from "../models/Circle.js";
 import Follow from "../models/Follow.js";
 import { isMongoConnected } from "../config/db.js";
 import { getMemoryStore, saveMemoryStore } from "../config/memoryStore.js";
@@ -57,6 +58,34 @@ const isCardDue = (card) => {
   const endOfToday = new Date();
   endOfToday.setHours(23, 59, 59, 999);
   return new Date(card.followUpDate) <= endOfToday;
+};
+
+const filterOwnedCircleIds = async (userId, rawIds) => {
+  if (!Array.isArray(rawIds) || rawIds.length === 0) return [];
+  const requested = Array.from(new Set(rawIds.map(String).filter(Boolean)));
+  if (requested.length === 0) return [];
+
+  if (isMongoConnected()) {
+    const validObjIds = requested.filter((id) =>
+      mongoose.Types.ObjectId.isValid(id)
+    );
+    if (validObjIds.length === 0) return [];
+    const owned = await Circle.find({
+      _id: { $in: validObjIds },
+      ownerId: userId,
+    })
+      .select("_id")
+      .lean();
+    return owned.map((c) => String(c._id));
+  }
+
+  const store = getMemoryStore();
+  const ownedSet = new Set(
+    (store.circles || [])
+      .filter((c) => String(c.ownerId) === String(userId))
+      .map((c) => String(c._id))
+  );
+  return requested.filter((id) => ownedSet.has(id));
 };
 
 const notifyFollowersOnNewSharedCard = async (authorId, card) => {
@@ -306,8 +335,8 @@ export const createFeelingCard = async (req, res) => {
         ? "public"
         : "private";
     const circleIds =
-      visibility === "circle" && Array.isArray(req.body?.circleIds)
-        ? req.body.circleIds.map(String)
+      visibility === "circle"
+        ? await filterOwnedCircleIds(req.userId, req.body?.circleIds)
         : [];
     const rawTopic = String(req.body?.topic || "").trim();
     const topic =
@@ -511,7 +540,10 @@ export const updateFeelingCard = async (req, res) => {
       updates.shared = req.body.visibility === "public";
       updates.sharedAt = req.body.visibility !== "private" ? new Date() : null;
       if (req.body.visibility === "circle" && Array.isArray(req.body.circleIds)) {
-        updates.circleIds = req.body.circleIds.map(String);
+        updates.circleIds = await filterOwnedCircleIds(
+          req.userId,
+          req.body.circleIds
+        );
       } else if (req.body.visibility !== "circle") {
         updates.circleIds = [];
       }

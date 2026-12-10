@@ -27,6 +27,11 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState("");
   const toastTimerRef = useRef(null);
   const notifiedDueRef = useRef(false);
+  const browserReminderRef = useRef(Boolean(user?.preferences?.browserReminder));
+
+  useEffect(() => {
+    browserReminderRef.current = Boolean(user?.preferences?.browserReminder);
+  }, [user?.preferences?.browserReminder]);
 
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -92,7 +97,7 @@ export default function App() {
       if (
         dueItem &&
         !notifiedDueRef.current &&
-        user?.preferences?.browserReminder &&
+        browserReminderRef.current &&
         "Notification" in window &&
         Notification.permission === "granted"
       ) {
@@ -105,7 +110,7 @@ export default function App() {
     } catch {
       // Bỏ qua khi mất mạng
     }
-  }, [user?.preferences?.browserReminder]);
+  }, []);
 
   const handleSyncOffline = useCallback(async () => {
     if (!localStorage.getItem(TOKEN_KEY)) return;
