@@ -1,22 +1,27 @@
 import TaskItem from "../models/TaskItem.js";
 import {
   listDocs,
+  getDoc,
   createDoc,
   updateDoc,
   deleteDoc,
 } from "../lib/lifeStore.js";
+import { scoreTask, compareTasksByPriority } from "../lib/priority.js";
 import {
   isDateTimeStr,
   todayFromReq,
   startOfWeek,
   weekDays,
 } from "../lib/dates.js";
-import { text, oneOf, has } from "../lib/validators.js";
+import { text, oneOf, has, int } from "../lib/validators.js";
 
 const FILTERS = ["today", "week", "all"];
 
 const isOverdue = (task) =>
   !task.done && Boolean(task.dueAt) && new Date(task.dueAt).getTime() < Date.now();
+
+const SCORE_FIELDS = ["impact", "urgency", "fit"];
+const SCORE_LABEL = "Điểm chấm phải là số nguyên từ 1 đến 5.";
 
 const formatTask = (task) => ({
   _id: task._id,
@@ -26,15 +31,13 @@ const formatTask = (task) => ({
   done: Boolean(task.done),
   doneAt: task.doneAt || null,
   overdue: isOverdue(task),
+  impact: task.impact ?? null,
+  urgency: task.urgency ?? null,
+  fit: task.fit ?? null,
+  score: typeof task.score === "number" ? task.score : null,
   createdAt: task.createdAt,
 });
 
-const sortOpen = (a, b) => {
-  if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
-  if (Boolean(a.dueAt) !== Boolean(b.dueAt)) return a.dueAt ? -1 : 1;
-  if (a.dueAt && b.dueAt && a.dueAt !== b.dueAt) return a.dueAt.localeCompare(b.dueAt);
-  return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
-};
 
 const inFilter = (task, filter, today, weekStart, weekEnd) => {
   if (filter === "all") return true;
@@ -57,7 +60,10 @@ export const getMyTasks = async (req, res) => {
         inFilter(task, filter, today, weekStart, weekEnd) ||
         (filter !== "all" && isOverdue(task))
     );
-    const open = matched.filter((t) => !t.done).sort(sortOpen).map(formatTask);
+    const open = matched
+      .filter((t) => !t.done)
+      .map(formatTask)
+      .sort(compareTasksByPriority);
     const done = matched
       .filter((t) => t.done)
       .sort((a, b) => String(b.doneAt || b.createdAt).localeCompare(String(a.doneAt || a.createdAt)))
@@ -119,7 +125,31 @@ const buildTask = (body, isPatch) => {
     value.done = Boolean(body.done);
     value.doneAt = value.done ? new Date() : null;
   }
+  for (const field of SCORE_FIELDS) {
+    if (!has(body, field)) continue;
+    const raw = body[field];
+    if (raw === null || raw === "") {
+      value[field] = null;
+      continue;
+    }
+    const score = int(raw, 1, 5);
+    if (score === null) return { error: SCORE_LABEL };
+    value[field] = score;
+  }
   return { value };
+};
+
+const withScore = (value, current = {}) => {
+  const pick = (field) =>
+    Object.prototype.hasOwnProperty.call(value, field)
+      ? value[field]
+      : current[field] ?? null;
+  const fields = {
+    impact: pick("impact"),
+    urgency: pick("urgency"),
+    fit: pick("fit"),
+  };
+  return { ...fields, score: scoreTask(fields) };
 };
 
 export const createTask = async (req, res) => {
@@ -128,6 +158,7 @@ export const createTask = async (req, res) => {
     if (parsed.error) return res.status(400).json({ message: parsed.error });
     const doc = await createDoc(TaskItem, "tasks", req.userId, {
       ...parsed.value,
+      ...withScore(parsed.value),
       done: false,
       doneAt: null,
     });
@@ -145,7 +176,14 @@ export const updateTask = async (req, res) => {
     if (Object.keys(parsed.value).length === 0) {
       return res.status(400).json({ message: "Không có thay đổi nào để lưu." });
     }
-    const doc = await updateDoc(TaskItem, "tasks", req.userId, req.params.id, parsed.value);
+    const current = await getDoc(TaskItem, "tasks", req.userId, req.params.id);
+    if (!current) {
+      return res.status(404).json({ message: "Không tìm thấy việc cần làm." });
+    }
+    const doc = await updateDoc(TaskItem, "tasks", req.userId, req.params.id, {
+      ...parsed.value,
+      ...withScore(parsed.value, current),
+    });
     if (!doc) {
       return res.status(404).json({ message: "Không tìm thấy việc cần làm." });
     }

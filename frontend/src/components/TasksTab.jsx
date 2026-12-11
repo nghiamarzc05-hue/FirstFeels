@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/axios";
 import { BottomSheet } from "@/components/BottomSheet";
 import { EmptyState } from "@/components/EmptyState";
-import { formatDueLabel, toDateStr } from "@/lib/lifeData";
+import { priorityScore, formatDueLabel, toDateStr } from "@/lib/lifeData";
 import { formatDayMonth } from "@/lib/utils";
 
 const FILTERS = [
@@ -13,8 +13,15 @@ const FILTERS = [
 
 const emptyForm = () => ({ title: "", dueAt: "", note: "" });
 
+const SCORE_ITEMS = [
+  { key: "impact", label: "Mức ảnh hưởng", weight: "50%" },
+  { key: "urgency", label: "Độ khẩn cấp", weight: "30%" },
+  { key: "fit", label: "Phù hợp mục tiêu", weight: "20%" },
+];
+
 export function TasksTab({ showToast, onTasksChanged }) {
   const [filter, setFilter] = useState("today");
+  const [sortMode, setSortMode] = useState("priority");
   const [data, setData] = useState({ open: [], done: [], counts: { open: 0, overdue: 0 } });
   const [loading, setLoading] = useState(true);
   const [quickTitle, setQuickTitle] = useState("");
@@ -22,6 +29,8 @@ export function TasksTab({ showToast, onTasksChanged }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editId, setEditId] = useState("");
   const [form, setForm] = useState(emptyForm);
+  const [scoring, setScoring] = useState(false);
+  const [scores, setScores] = useState({ impact: 3, urgency: 3, fit: 3 });
   const [saving, setSaving] = useState(false);
 
   const fetchTasks = useCallback(async () => {
@@ -73,6 +82,14 @@ export function TasksTab({ showToast, onTasksChanged }) {
       dueAt: task?.dueAt || "",
       note: task?.note || "",
     });
+    const hasScores =
+      Boolean(task) && ["impact", "urgency", "fit"].some((field) => task[field] != null);
+    setScoring(hasScores);
+    setScores({
+      impact: task?.impact ?? 3,
+      urgency: task?.urgency ?? 3,
+      fit: task?.fit ?? 3,
+    });
     setSheetOpen(true);
   };
 
@@ -85,7 +102,14 @@ export function TasksTab({ showToast, onTasksChanged }) {
     }
     setSaving(true);
     try {
-      const payload = { title, dueAt: form.dueAt, note: form.note.trim() };
+      const payload = {
+        title,
+        dueAt: form.dueAt,
+        note: form.note.trim(),
+        ...(scoring
+          ? scores
+          : { impact: null, urgency: null, fit: null }),
+      };
       if (editId) {
         await api.patch(`/life/tasks/${editId}`, payload);
       } else {
@@ -122,8 +146,27 @@ export function TasksTab({ showToast, onTasksChanged }) {
     }
   };
 
-  const overdueTasks = data.open.filter((task) => task.overdue);
-  const upcomingTasks = data.open.filter((task) => !task.overdue);
+  const sorter = (list) => {
+    const copy = [...list];
+    if (sortMode === "due") {
+      copy.sort((a, b) => {
+        if (Boolean(a.dueAt) !== Boolean(b.dueAt)) return a.dueAt ? -1 : 1;
+        return String(a.dueAt || "").localeCompare(String(b.dueAt || ""));
+      });
+      return copy;
+    }
+    copy.sort((a, b) => {
+      const scoreA = typeof a.score === "number" ? a.score : -1;
+      const scoreB = typeof b.score === "number" ? b.score : -1;
+      if (scoreA !== scoreB) return scoreB - scoreA;
+      if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
+      return String(a.dueAt || "").localeCompare(String(b.dueAt || ""));
+    });
+    return copy;
+  };
+
+  const overdueTasks = sorter(data.open.filter((task) => task.overdue));
+  const upcomingTasks = sorter(data.open.filter((task) => !task.overdue));
 
   const renderTask = (task) => (
     <div className={`task-row${task.overdue ? " overdue" : ""}`} key={task._id}>
@@ -135,7 +178,12 @@ export function TasksTab({ showToast, onTasksChanged }) {
         onClick={() => toggleDone(task)}
       />
       <div className="task-main">
-        <strong>{task.title}</strong>
+        <strong>
+          {task.title}
+          {typeof task.score === "number" && (
+            <span className="task-badge">{task.score.toFixed(1)}</span>
+          )}
+        </strong>
         <span className="meta">
           {formatDueLabel(task.dueAt, formatDayMonth)}
           {task.note ? ` · ${task.note}` : ""}
@@ -183,6 +231,26 @@ export function TasksTab({ showToast, onTasksChanged }) {
             {item.label}
           </button>
         ))}
+      </div>
+
+      <div className="sort-row">
+        <span className="meta">Sắp xếp:</span>
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={sortMode === "priority" ? "true" : "false"}
+          onClick={() => setSortMode("priority")}
+        >
+          Điểm ưu tiên
+        </button>
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={sortMode === "due" ? "true" : "false"}
+          onClick={() => setSortMode("due")}
+        >
+          Theo hạn
+        </button>
       </div>
 
       {loading ? (
@@ -281,6 +349,49 @@ export function TasksTab({ showToast, onTasksChanged }) {
                 value={form.note}
                 onChange={(e) => setForm({ ...form, note: e.target.value })}
               />
+            </div>
+            <div className="full score-box">
+              <button
+                type="button"
+                className="score-toggle"
+                aria-pressed={scoring ? "true" : "false"}
+                onClick={() => setScoring((v) => !v)}
+              >
+                {scoring ? "Đang chấm điểm ưu tiên" : "Chấm điểm ưu tiên (không bắt buộc)"}
+              </button>
+              {scoring && (
+                <div className="score-fields">
+                  {SCORE_ITEMS.map((item) => (
+                    <div className="score-row" key={item.key}>
+                      <div className="score-row-head">
+                        <span>
+                          {item.label} <span className="meta">({item.weight})</span>
+                        </span>
+                        <strong>{scores[item.key]}</strong>
+                      </div>
+                      <input
+                        type="range"
+                        min="1"
+                        max="5"
+                        step="1"
+                        aria-label={item.label}
+                        value={scores[item.key]}
+                        onChange={(e) =>
+                          setScores({ ...scores, [item.key]: Number(e.target.value) })
+                        }
+                      />
+                    </div>
+                  ))}
+                  <p className="meta">
+                    Điểm ưu tiên:{" "}
+                    <strong>
+                      {priorityScore(scores) !== null
+                        ? priorityScore(scores).toFixed(1)
+                        : "—"}
+                    </strong>
+                  </p>
+                </div>
+              )}
             </div>
             <div className="actions">
               <button type="submit" className="btn btn-block" disabled={saving}>

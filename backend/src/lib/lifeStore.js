@@ -72,8 +72,18 @@ export const createDoc = async (Model, key, userId, data) => {
   return pub(row);
 };
 
-export const updateDoc = async (Model, key, userId, id, patch) => {
+export const getDoc = async (Model, key, userId, id) => {
   if (isMongoConnected()) {
+    if (!mongoose.Types.ObjectId.isValid(id)) return null;
+    const row = await Model.findOne({ _id: id, userId }).lean();
+    return row ? pub(row) : null;
+  }
+  const store = getMemoryStore();
+  const row = memoryRow(store, key, userId, id);
+  return row ? pub(row) : null;
+};
+
+export const updateDoc = async (Model, key, userId, id, patch) => {  if (isMongoConnected()) {
     if (!mongoose.Types.ObjectId.isValid(id)) return null;
     const row = await Model.findOneAndUpdate({ _id: id, userId }, patch, {
       new: true,

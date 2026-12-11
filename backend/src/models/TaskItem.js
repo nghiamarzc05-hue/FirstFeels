@@ -13,6 +13,10 @@ const taskItemSchema = new mongoose.Schema(
     note: { type: String, default: "", trim: true },
     done: { type: Boolean, default: false, index: true },
     doneAt: { type: Date, default: null },
+    impact: { type: Number, default: null, min: 1, max: 5 },
+    urgency: { type: Number, default: null, min: 1, max: 5 },
+    fit: { type: Number, default: null, min: 1, max: 5 },
+    score: { type: Number, default: null, min: 1, max: 5 },
   },
   { timestamps: true }
 );

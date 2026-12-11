@@ -46,6 +46,13 @@ export const defaultMealForHour = (hour = new Date().getHours()) => {
   return "phu";
 };
 
+export const priorityScore = ({ impact, urgency, fit } = {}) => {
+  const values = [impact, urgency, fit];
+  if (values.some((v) => !Number.isInteger(v) || v < 1 || v > 5)) return null;
+  const raw = impact * 0.5 + urgency * 0.3 + fit * 0.2;
+  return Math.round(raw * 10) / 10;
+};
+
 export const formatHourMinute = (dueAt) =>
   dueAt && dueAt.length >= 16 ? dueAt.slice(11, 16) : "";
 
