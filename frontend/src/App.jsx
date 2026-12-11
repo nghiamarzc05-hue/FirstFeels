@@ -8,6 +8,7 @@ import { FeelingsScreen } from "@/components/FeelingsScreen";
 import { MoneyScreen } from "@/components/MoneyScreen";
 import { DiaryScreen } from "@/components/DiaryScreen";
 import { ManageScreen } from "@/components/ManageScreen";
+import { DashboardScreen } from "@/components/DashboardScreen";
 import { ShareScreen } from "@/components/ShareScreen";
 import { SettingsModal } from "@/components/SettingsModal";
 
@@ -23,7 +24,8 @@ export default function App() {
   const [checkingAuth, setCheckingAuth] = useState(() =>
     Boolean(localStorage.getItem(TOKEN_KEY))
   );
-  const [activeTab, setActiveTab] = useState("feelings");
+  const [activeTab, setActiveTab] = useState("dashboard");
+  const [manageTab, setManageTab] = useState("health");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const toastTimerRef = useRef(null);
@@ -207,7 +209,8 @@ export default function App() {
     setSettingsOpen(false);
     setNotifications([]);
     setUnreadCount(0);
-    setActiveTab("feelings");
+    setActiveTab("dashboard");
+    setManageTab("health");
     showToast("Đã đăng xuất khỏi tài khoản");
   };
 
@@ -250,7 +253,7 @@ export default function App() {
           <AuthScreen
             onAuthSuccess={(loggedInUser) => {
               setUser(loggedInUser);
-              setActiveTab("feelings");
+              setActiveTab("dashboard");
               fetchNotifications();
             }}
             showToast={showToast}
@@ -258,6 +261,17 @@ export default function App() {
           />
         ) : (
           <main aria-live="polite">
+            {activeTab === "dashboard" && (
+              <DashboardScreen
+                user={user}
+                showToast={showToast}
+                onNavigate={(tab, sub) => {
+                  if (sub) setManageTab(sub);
+                  setActiveTab(tab);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              />
+            )}
             {activeTab === "feelings" && (
               <FeelingsScreen user={user} showToast={showToast} lang={lang} />
             )}
@@ -274,6 +288,7 @@ export default function App() {
               <ManageScreen
                 showToast={showToast}
                 onTasksChanged={refreshTaskCount}
+                initialTab={manageTab}
               />
             )}
           </main>

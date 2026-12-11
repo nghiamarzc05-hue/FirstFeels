@@ -9,8 +9,8 @@ const TABS = [
   { id: "food", label: "Ăn uống" },
 ];
 
-export function ManageScreen({ showToast, onTasksChanged }) {
-  const [tab, setTab] = useState("health");
+export function ManageScreen({ showToast, onTasksChanged, initialTab = "health" }) {
+  const [tab, setTab] = useState(initialTab);
 
   return (
     <section aria-label="Mục Quản lý">
