@@ -12,6 +12,7 @@ import diaryRouter from "./routes/diaryRouters.js";
 import shareRouter from "./routes/shareRouters.js";
 import notificationsRouter from "./routes/notificationsRouters.js";
 import circlesRouter from "./routes/circlesRouters.js";
+import lifeRouter from "./routes/lifeRouters.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
@@ -65,6 +66,7 @@ app.use("/api/diary", diaryRouter);
 app.use("/api/share", shareRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/circles", circlesRouter);
+app.use("/api/life", lifeRouter);
 
 app.use("/api", (req, res) => {
   res.status(404).json({ message: "Không tìm thấy đường dẫn API." });

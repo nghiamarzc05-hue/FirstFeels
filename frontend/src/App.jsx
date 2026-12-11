@@ -7,6 +7,7 @@ import { AuthScreen } from "@/components/AuthScreen";
 import { FeelingsScreen } from "@/components/FeelingsScreen";
 import { MoneyScreen } from "@/components/MoneyScreen";
 import { DiaryScreen } from "@/components/DiaryScreen";
+import { ManageScreen } from "@/components/ManageScreen";
 import { ShareScreen } from "@/components/ShareScreen";
 import { SettingsModal } from "@/components/SettingsModal";
 
@@ -35,6 +36,7 @@ export default function App() {
 
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [taskCount, setTaskCount] = useState(0);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
@@ -112,6 +114,16 @@ export default function App() {
     }
   }, []);
 
+  const refreshTaskCount = useCallback(async () => {
+    if (!localStorage.getItem(TOKEN_KEY)) return;
+    try {
+      const res = await api.get("/life/tasks/count");
+      setTaskCount(Number(res.data.open) || 0);
+    } catch (err) {
+      console.error("[ui] Không tải được số việc chưa xong:", err.message);
+    }
+  }, []);
+
   const handleSyncOffline = useCallback(async () => {
     if (!localStorage.getItem(TOKEN_KEY)) return;
     const result = await syncOfflineQueue(api);
@@ -184,8 +196,9 @@ export default function App() {
   useEffect(() => {
     if (user) {
       fetchNotifications();
+      refreshTaskCount();
     }
-  }, [activeTab, user, fetchNotifications]);
+  }, [activeTab, user, fetchNotifications, refreshTaskCount]);
 
   const handleLogout = () => {
     localStorage.removeItem(TOKEN_KEY);
@@ -257,6 +270,12 @@ export default function App() {
             {activeTab === "share" && (
               <ShareScreen showToast={showToast} lang={lang} />
             )}
+            {activeTab === "manage" && (
+              <ManageScreen
+                showToast={showToast}
+                onTasksChanged={refreshTaskCount}
+              />
+            )}
           </main>
         )}
       </div>
@@ -266,6 +285,7 @@ export default function App() {
           activeTab={activeTab}
           onChangeTab={setActiveTab}
           lang={lang}
+          taskCount={taskCount}
         />
       )}
 

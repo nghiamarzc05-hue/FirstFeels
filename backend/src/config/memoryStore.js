@@ -16,6 +16,12 @@ const defaultData = () => ({
   notifications: [],
   circles: [],
   follows: [],
+  workouts: [],
+  sleepLogs: [],
+  weightLogs: [],
+  tasks: [],
+  meals: [],
+  lifeSettings: [],
 });
 
 let store = defaultData();

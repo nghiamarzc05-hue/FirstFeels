@@ -1,6 +1,6 @@
 import { t } from "@/lib/i18n";
 
-export function BottomNav({ activeTab, onChangeTab, lang = "vi" }) {
+export function BottomNav({ activeTab, onChangeTab, lang = "vi", taskCount = 0 }) {
   const tabs = [
     {
       id: "feelings",
@@ -73,6 +73,26 @@ export function BottomNav({ activeTab, onChangeTab, lang = "vi" }) {
         </svg>
       ),
     },
+    {
+      id: "manage",
+      label: t(lang, "navManage"),
+      icon: (
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <rect x="4" y="4" width="7" height="7" rx="2" />
+          <rect x="13" y="4" width="7" height="7" rx="2" />
+          <rect x="4" y="13" width="7" height="7" rx="2" />
+          <rect x="13" y="13" width="7" height="7" rx="2" />
+        </svg>
+      ),
+      count: taskCount,
+    },
   ];
 
   return (
@@ -91,6 +111,11 @@ export function BottomNav({ activeTab, onChangeTab, lang = "vi" }) {
           {tab.icon}
           {tab.label}
           {tab.badge && <span className="nav-badge">{tab.badge}</span>}
+          {tab.count > 0 && (
+            <span className="nav-count" aria-label={`${tab.count} việc chưa xong`}>
+              {tab.count > 99 ? "99+" : tab.count}
+            </span>
+          )}
         </button>
       ))}
     </nav>
