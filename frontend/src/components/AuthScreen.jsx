@@ -213,57 +213,61 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
               borderTop: "1px solid var(--line)",
             }}
           >
-          {!googlePromptOpen ? (
-            <button
-              type="button"
-              className="btn-ghost"
-              style={{
-                width: "100%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-              }}
-              onClick={() => setGooglePromptOpen(true)}
-              disabled={submitting}
-            >
-              <span style={{ fontWeight: 800 }}>G</span> {t(lang, "googleBtn")}
-            </button>
-          ) : (
-            <form onSubmit={handleGoogleLogin} style={{ display: "grid", gap: 8 }}>
-              <input
-                type="email"
-                placeholder="Nhập email Google của bạn…"
-                value={googleEmail}
-                onChange={(e) => setGoogleEmail(e.target.value)}
+            {!googlePromptOpen ? (
+              <button
+                type="button"
+                className="btn-ghost"
                 style={{
                   width: "100%",
-                  border: "1px solid var(--line)",
-                  borderRadius: 11,
-                  background: "var(--surface-2)",
-                  padding: "10px 12px",
-                  minHeight: 42,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
                 }}
-              />
-              <div style={{ display: "flex", gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn-subtle"
-                  onClick={() => setGooglePromptOpen(false)}
-                >
-                  Huỷ
-                </button>
-                <button
-                  type="submit"
-                  className="btn"
-                  style={{ flex: 1 }}
-                  disabled={submitting}
-                >
-                  Tiếp tục với Google
-                </button>
-              </div>
-            </form>
-          )}
+                onClick={() => setGooglePromptOpen(true)}
+                disabled={submitting}
+              >
+                <span style={{ fontWeight: 800 }}>G</span>{" "}
+                {t(lang, "googleBtn")}
+              </button>
+            ) : (
+              <form
+                onSubmit={handleGoogleLogin}
+                style={{ display: "grid", gap: 8 }}
+              >
+                <input
+                  type="email"
+                  placeholder="Nhập email Google của bạn…"
+                  value={googleEmail}
+                  onChange={(e) => setGoogleEmail(e.target.value)}
+                  style={{
+                    width: "100%",
+                    border: "1px solid var(--line)",
+                    borderRadius: 11,
+                    background: "var(--surface-2)",
+                    padding: "10px 12px",
+                    minHeight: 42,
+                  }}
+                />
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn-subtle"
+                    onClick={() => setGooglePromptOpen(false)}
+                  >
+                    Huỷ
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn"
+                    style={{ flex: 1 }}
+                    disabled={submitting}
+                  >
+                    Tiếp tục với Google
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         )}
       </section>

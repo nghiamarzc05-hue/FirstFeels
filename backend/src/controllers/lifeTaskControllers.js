@@ -10,6 +10,7 @@ import { scoreTask, compareTasksByPriority } from "../lib/priority.js";
 import {
   isDateTimeStr,
   todayFromReq,
+  nowFromReq,
   startOfWeek,
   weekDays,
 } from "../lib/dates.js";
@@ -17,20 +18,20 @@ import { text, oneOf, has, int } from "../lib/validators.js";
 
 const FILTERS = ["today", "week", "all"];
 
-const isOverdue = (task) =>
-  !task.done && Boolean(task.dueAt) && new Date(task.dueAt).getTime() < Date.now();
+const isOverdue = (task, nowMs = Date.now()) =>
+  !task.done && Boolean(task.dueAt) && new Date(task.dueAt).getTime() < nowMs;
 
 const SCORE_FIELDS = ["impact", "urgency", "fit"];
 const SCORE_LABEL = "Điểm chấm phải là số nguyên từ 1 đến 5.";
 
-const formatTask = (task) => ({
+const formatTask = (task, nowMs = Date.now()) => ({
   _id: task._id,
   title: task.title,
   dueAt: task.dueAt || "",
   note: task.note || "",
   done: Boolean(task.done),
   doneAt: task.doneAt || null,
-  overdue: isOverdue(task),
+  overdue: isOverdue(task, nowMs),
   impact: task.impact ?? null,
   urgency: task.urgency ?? null,
   fit: task.fit ?? null,
@@ -51,6 +52,7 @@ export const getMyTasks = async (req, res) => {
   try {
     const filter = oneOf(req.query?.filter, FILTERS) || "today";
     const today = todayFromReq(req);
+    const nowMs = nowFromReq(req);
     const weekStart = startOfWeek(today);
     const weekEnd = weekDays(weekStart)[6];
 
@@ -58,17 +60,21 @@ export const getMyTasks = async (req, res) => {
     const matched = rows.filter(
       (task) =>
         inFilter(task, filter, today, weekStart, weekEnd) ||
-        (filter !== "all" && isOverdue(task))
+        (filter !== "all" && isOverdue(task, nowMs))
     );
     const open = matched
       .filter((t) => !t.done)
-      .map(formatTask)
+      .map((task) => formatTask(task, nowMs))
       .sort(compareTasksByPriority);
     const done = matched
       .filter((t) => t.done)
-      .sort((a, b) => String(b.doneAt || b.createdAt).localeCompare(String(a.doneAt || a.createdAt)))
+      .sort(
+        (a, b) =>
+          new Date(b.doneAt || b.createdAt || 0).getTime() -
+          new Date(a.doneAt || a.createdAt || 0).getTime()
+      )
       .slice(0, 30)
-      .map(formatTask);
+      .map((task) => formatTask(task, nowMs));
 
     return res.status(200).json({
       filter,
@@ -77,7 +83,7 @@ export const getMyTasks = async (req, res) => {
       weekEnd,
       counts: {
         open: rows.filter((t) => !t.done).length,
-        overdue: rows.filter(isOverdue).length,
+        overdue: rows.filter((t) => isOverdue(t, nowMs)).length,
       },
       open,
       done,
@@ -120,10 +126,6 @@ const buildTask = (body, isPatch) => {
     const note = text(body.note, 500);
     if (note === null) return { error: "Ghi chú quá dài (tối đa 500 ký tự)." };
     value.note = note;
-  }
-  if (isPatch && has(body, "done")) {
-    value.done = Boolean(body.done);
-    value.doneAt = value.done ? new Date() : null;
   }
   for (const field of SCORE_FIELDS) {
     if (!has(body, field)) continue;
@@ -171,17 +173,34 @@ export const createTask = async (req, res) => {
 
 export const updateTask = async (req, res) => {
   try {
-    const parsed = buildTask(req.body || {}, true);
+    const body = req.body || {};
+    const parsed = buildTask(body, true);
     if (parsed.error) return res.status(400).json({ message: parsed.error });
-    if (Object.keys(parsed.value).length === 0) {
-      return res.status(400).json({ message: "Không có thay đổi nào để lưu." });
-    }
+
     const current = await getDoc(TaskItem, "tasks", req.userId, req.params.id);
     if (!current) {
       return res.status(404).json({ message: "Không tìm thấy việc cần làm." });
     }
+
+    const patch = { ...parsed.value };
+    if (has(body, "done")) {
+      if (typeof body.done !== "boolean") {
+        return res
+          .status(400)
+          .json({ message: "Trạng thái hoàn thành phải là true hoặc false." });
+      }
+      patch.done = body.done;
+      if (body.done !== Boolean(current.done)) {
+        patch.doneAt = body.done ? new Date() : null;
+      }
+    }
+
+    if (Object.keys(patch).length === 0) {
+      return res.status(400).json({ message: "Không có thay đổi nào để lưu." });
+    }
+
     const doc = await updateDoc(TaskItem, "tasks", req.userId, req.params.id, {
-      ...parsed.value,
+      ...patch,
       ...withScore(parsed.value, current),
     });
     if (!doc) {

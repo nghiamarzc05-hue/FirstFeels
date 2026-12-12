@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/axios";
 import { BottomSheet } from "@/components/BottomSheet";
 import { EmptyState } from "@/components/EmptyState";
-import { priorityScore, formatDueLabel, toDateStr } from "@/lib/lifeData";
+import {
+  priorityScore,
+  formatDueLabel,
+  toDateStr,
+  toLocalDateTimeStr,
+} from "@/lib/lifeData";
 import { formatDayMonth } from "@/lib/utils";
 
 const FILTERS = [
@@ -36,7 +41,7 @@ export function TasksTab({ showToast, onTasksChanged }) {
   const fetchTasks = useCallback(async () => {
     try {
       const res = await api.get("/life/tasks", {
-        params: { filter, date: toDateStr() },
+        params: { filter, date: toDateStr(), now: toLocalDateTimeStr() },
       });
       setData(res.data);
     } catch (err) {

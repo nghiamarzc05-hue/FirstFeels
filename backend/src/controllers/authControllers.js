@@ -125,10 +125,6 @@ export const login = async (req, res) => {
       ? await User.findOne({ email })
       : store.users.find((u) => u.email === email);
 
-    const valid = user
-      ? await bcrypt.compare(password, user.passwordHash)
-      : false;
-
     const usableHash =
       typeof user?.passwordHash === "string" && user.passwordHash.length > 0;
 
@@ -144,6 +140,16 @@ export const login = async (req, res) => {
         message:
           "Tài khoản này chưa có mật khẩu trên hệ thống. Hãy đặt lại mật khẩu (xem hướng dẫn reset mật khẩu), rồi đăng nhập lại.",
       });
+    }
+
+    let valid = false;
+    if (user && usableHash) {
+      try {
+        valid = await bcrypt.compare(password, user.passwordHash);
+      } catch (error) {
+        console.error("[auth] Lỗi so sánh mật khẩu:", error.message);
+        valid = false;
+      }
     }
 
     if (!user || !valid) {
@@ -180,18 +186,28 @@ export const getMe = async (req, res) => {
   }
 };
 
+const configuredGoogleClientId = () =>
+  String(process.env.GOOGLE_CLIENT_ID || "").trim();
+
+const googleMockAllowed = () =>
+  !process.env.VERCEL &&
+  process.env.NODE_ENV !== "production" &&
+  !configuredGoogleClientId();
+
+const isLoopbackRequest = (req) => {
+  const address = String(req.socket?.remoteAddress || req.ip || "");
+  return (
+    address === "127.0.0.1" ||
+    address === "::1" ||
+    address === "::ffff:127.0.0.1"
+  );
+};
+
 export const getAuthConfig = (req, res) => {
-  const googleMockAllowed =
-    !process.env.VERCEL && process.env.NODE_ENV !== "production";
+  const mockAllowed = googleMockAllowed();
   return res.status(200).json({
-    googleEnabled: Boolean(
-      String(process.env.GOOGLE_CLIENT_ID || "").trim() || googleMockAllowed
-    ),
-    googleMode: String(process.env.GOOGLE_CLIENT_ID || "").trim()
-      ? "oauth"
-      : googleMockAllowed
-      ? "local-mock"
-      : "disabled",
+    googleEnabled: mockAllowed,
+    googleMode: mockAllowed ? "local-mock" : "disabled",
   });
 };
 
@@ -201,8 +217,15 @@ export const googleLogin = async (req, res) => {
     let displayName = "";
     let googleId = "";
 
+    const configuredClientId = configuredGoogleClientId();
     const credential = String(req.body?.credential || "").trim();
     if (credential) {
+      if (!configuredClientId) {
+        return res.status(503).json({
+          message:
+            "Đăng nhập Google chưa được cấu hình trên máy chủ này. Vui lòng đăng nhập bằng email và mật khẩu.",
+        });
+      }
       const verifyRes = await fetch(
         `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(
           credential
@@ -214,8 +237,7 @@ export const googleLogin = async (req, res) => {
           .json({ message: "Token Google không hợp lệ hoặc đã hết hạn." });
       }
       const payload = await verifyRes.json();
-      const configuredClientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
-      if (configuredClientId && payload.aud !== configuredClientId) {
+      if (payload.aud !== configuredClientId) {
         return res
           .status(401)
           .json({ message: "Client ID Google không khớp cấu hình." });
@@ -232,8 +254,8 @@ export const googleLogin = async (req, res) => {
         String(payload.name || payload.given_name || "").trim() ||
         email.split("@")[0];
       googleId = String(payload.sub || "");
-    } else if (!process.env.VERCEL && process.env.NODE_ENV !== "production") {
-      // Chế độ đăng nhập nhanh Google ở local dev khi không cần Google Client ID thật
+    } else if (googleMockAllowed() && isLoopbackRequest(req)) {
+      // Chỉ cho đăng nhập Google nhanh khi chạy dev trên máy local (không phải production)
       email = String(req.body?.email || "").trim().toLowerCase();
       displayName =
         String(req.body?.displayName || "").trim() ||

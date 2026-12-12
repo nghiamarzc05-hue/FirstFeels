@@ -1,4 +1,6 @@
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
+import { isMongoConnected } from "../config/db.js";
 
 export const getJwtSecret = () => {
   const secret = (process.env.JWT_SECRET || "").trim();
@@ -34,6 +36,12 @@ export const requireAuth = (req, res, next) => {
   try {
     const payload = jwt.verify(token, secret);
     req.userId = String(payload.userId);
+    if (isMongoConnected() && !mongoose.Types.ObjectId.isValid(req.userId)) {
+      return res.status(401).json({
+        message:
+          "Phiên đăng nhập không khớp cơ sở dữ liệu hiện tại, vui lòng đăng nhập lại.",
+      });
+    }
     next();
   } catch {
     return res

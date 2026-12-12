@@ -12,11 +12,14 @@ export const isDateStr = (value) => {
 };
 
 export const isDateTimeStr = (value) => {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+  if (typeof value !== "string") return false;
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
+  if (!match) return false;
+  const [, y, mo, d, h, mi] = match.map(Number);
+  if (!isDateStr(`${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`)) {
     return false;
   }
-  const d = new Date(value);
-  return !Number.isNaN(d.getTime());
+  return h <= 23 && mi <= 59;
 };
 
 export const toDateStr = (date = new Date()) =>
@@ -44,6 +47,13 @@ export const weekDays = (start) =>
 export const todayFromReq = (req) => {
   const q = String(req.query?.date || "").trim();
   return isDateStr(q) ? q : toDateStr();
+};
+
+export const nowFromReq = (req) => {
+  const raw = String(req.query?.now || "").trim();
+  if (!raw) return Date.now();
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? Date.now() : parsed.getTime();
 };
 
 export const currentMonth = () => {

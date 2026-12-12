@@ -32,7 +32,10 @@ export const getDayMeals = async (req, res) => {
     ]);
     const meals = rows
       .filter((meal) => meal.date === date)
-      .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
+      .sort(
+        (a, b) =>
+          new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+      )
       .map(formatMeal);
 
     const protein = round1(meals.reduce((sum, m) => sum + m.protein, 0));

@@ -36,11 +36,13 @@ const memoryRow = (store, key, userId, id) =>
       String(row._id) === String(id) && String(row.userId) === String(userId)
   );
 
-export const pub = (doc) => ({
-  ...doc,
-  _id: String(doc._id),
-  userId: String(doc.userId),
-});
+export const pub = (doc) => {
+  const out = { ...doc, _id: String(doc._id), userId: String(doc.userId) };
+  for (const key of Object.keys(out)) {
+    if (out[key] instanceof Date) out[key] = out[key].toISOString();
+  }
+  return out;
+};
 
 export const listDocs = async (Model, key, userId) => {
   if (isMongoConnected()) {

@@ -11,14 +11,15 @@ import { compareTasksByPriority } from "../lib/priority.js";
 import {
   isDateStr,
   toDateStr,
+  nowFromReq,
   startOfWeek,
   weekDays,
   WEEKDAY_LABELS,
 } from "../lib/dates.js";
-import { round1 } from "../lib/validators.js";
+import { isMonthStr, round1 } from "../lib/validators.js";
 
-const isOverdue = (task) =>
-  Boolean(task.dueAt) && new Date(task.dueAt).getTime() < Date.now();
+const isOverdue = (task, nowMs = Date.now()) =>
+  Boolean(task.dueAt) && new Date(task.dueAt).getTime() < nowMs;
 
 const latestFeeling = async (userId) => {
   if (isMongoConnected()) {
@@ -33,8 +34,9 @@ const latestFeeling = async (userId) => {
     };
   }
   const rows = await listDocs(FeelingCard, "feelingCards", userId);
-  rows.sort((a, b) =>
-    String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+  rows.sort(
+    (a, b) =>
+      new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
   );
   const row = rows[0];
   if (!row) return null;
@@ -49,13 +51,12 @@ export const getDashboard = async (req, res) => {
   try {
     const rawDate = String(req.query?.date || "").trim();
     const date = isDateStr(rawDate) ? rawDate : toDateStr();
+    const nowMs = nowFromReq(req);
     const weekStart = startOfWeek(date);
     const weekEnd = weekDays(weekStart)[6];
 
     const rawMonth = String(req.query?.month || "").trim();
-    const month = /^\d{4}-\d{2}$/.test(rawMonth)
-      ? rawMonth
-      : `${date.slice(0, 7)}`;
+    const month = isMonthStr(rawMonth) ? rawMonth.trim() : `${date.slice(0, 7)}`;
 
     const [tasks, workouts, sleeps, meals, settings, feeling, transactions, recurring] =
       await Promise.all([
@@ -71,7 +72,7 @@ export const getDashboard = async (req, res) => {
 
     const openTasks = tasks
       .filter((task) => !task.done)
-      .map((task) => ({ ...task, overdue: isOverdue(task) }))
+      .map((task) => ({ ...task, overdue: isOverdue(task, nowMs) }))
       .sort(compareTasksByPriority);
     const top = openTasks[0] || null;
 

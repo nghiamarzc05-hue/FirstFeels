@@ -15,9 +15,10 @@ export const FOOD_CATALOG = [
 
 export const suggestForProtein = (catalog, proteinLeft, budgetLeft, limit = 3) => {
   const need = Math.max(0, Number(proteinLeft) || 0);
-  const budget = Math.max(0, Number(budgetLeft) || 0);
+  const budget = Number(budgetLeft);
   if (need <= 0) return [];
-  const cap = budget > 0 ? budget : Infinity;
+  if (!Number.isFinite(budget) || budget <= 0) return [];
+  const cap = budget;
   const pool = catalog
     .filter((f) => Number(f.price) <= cap)
     .sort(

@@ -22,5 +22,5 @@ export const compareTasksByPriority = (a, b) => {
   if (overdueA !== overdueB) return overdueA ? -1 : 1;
   if (Boolean(a.dueAt) !== Boolean(b.dueAt)) return a.dueAt ? -1 : 1;
   if (a.dueAt && b.dueAt && a.dueAt !== b.dueAt) return a.dueAt.localeCompare(b.dueAt);
-  return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
 };

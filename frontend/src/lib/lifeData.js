@@ -1,3 +1,5 @@
+import { toLocalDateString } from "@/lib/utils";
+
 export const SPORTS = [
   "Gym",
   "Chạy bộ",
@@ -15,10 +17,13 @@ export const MEAL_LABEL = {
   phu: "Phụ",
 };
 
-const pad = (n) => String(n).padStart(2, "0");
+export const toDateStr = (d = new Date()) => toLocalDateString(d);
 
-export const toDateStr = (d = new Date()) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const toLocalDateTimeStr = (d = new Date()) => {
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${toDateStr(d)}T${hh}:${mm}`;
+};
 
 export const parseDate = (value) => {
   const [y, m, d] = String(value).split("-").map(Number);

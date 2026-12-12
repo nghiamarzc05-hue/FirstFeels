@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/axios";
-import { toDateStr } from "@/lib/lifeData";
+import { toDateStr, toLocalDateTimeStr } from "@/lib/lifeData";
 import {
   formatRelativeTime,
   formatVietnameseToday,
@@ -20,7 +20,11 @@ export function DashboardScreen({ user, showToast, onNavigate }) {
   const fetchDashboard = useCallback(async () => {
     try {
       const res = await api.get("/dashboard", {
-        params: { date: toDateStr(), month: toDateStr().slice(0, 7) },
+        params: {
+          date: toDateStr(),
+          month: toDateStr().slice(0, 7),
+          now: toLocalDateTimeStr(),
+        },
       });
       setData(res.data);
     } catch (err) {

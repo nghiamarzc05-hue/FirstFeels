@@ -19,7 +19,7 @@ import { text, num, int, has, round1 } from "../lib/validators.js";
 
 const sortByDateDesc = (a, b) => {
   if (a.date !== b.date) return b.date.localeCompare(a.date);
-  return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
 };
 
 const pickDate = (body, required, isPatch) => {
@@ -268,12 +268,17 @@ export const deleteWeight = weightCrud.remove;
 export const createQuickWorkout = async (req, res) => {
   try {
     const settings = await getSettings(req.userId);
-    const date = String(req.body?.date || "").trim();
+    const rawDate = String(req.body?.date || "").trim();
+    if (rawDate && !isDateStr(rawDate)) {
+      return res
+        .status(400)
+        .json({ message: "Ngày không đúng định dạng YYYY-MM-DD." });
+    }
     const parsed = buildWorkout(
       {
         type: settings.defaultWorkoutType,
         minutes: settings.defaultWorkoutMinutes,
-        date: isDateStr(date) ? date : toDateStr(),
+        date: rawDate || toDateStr(),
         note: "",
       },
       false
