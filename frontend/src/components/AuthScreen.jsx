@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import api, { TOKEN_KEY, USER_KEY } from "@/lib/axios";
 import { t } from "@/lib/i18n";
 
@@ -11,6 +11,23 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
   const [errorMessage, setErrorMessage] = useState("");
   const [googlePromptOpen, setGooglePromptOpen] = useState(false);
   const [googleEmail, setGoogleEmail] = useState("");
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .get("/auth/config")
+      .then((res) => {
+        if (alive) setGoogleEnabled(Boolean(res.data?.googleEnabled));
+      })
+      .catch((err) => {
+        console.error("[ui] Không đọc được cấu hình đăng nhập Google:", err.message);
+        if (alive) setGoogleEnabled(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const switchMode = (next) => {
     setMode(next);
@@ -86,7 +103,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
         err.response?.data?.message ||
         "Không kết nối được máy chủ. Vui lòng kiểm tra backend.";
       setErrorMessage(message);
-      if (err.response?.status === 409 && message.includes("Google")) {
+      if (err.response?.status === 409 && message.includes("Google") && googleEnabled) {
         setGoogleEmail(trimmedEmail);
         setGooglePromptOpen(true);
       }
@@ -188,13 +205,14 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
           </div>
         </form>
 
-        <div
-          style={{
-            marginTop: 14,
-            paddingTop: 14,
-            borderTop: "1px solid var(--line)",
-          }}
-        >
+        {googleEnabled && (
+          <div
+            style={{
+              marginTop: 14,
+              paddingTop: 14,
+              borderTop: "1px solid var(--line)",
+            }}
+          >
           {!googlePromptOpen ? (
             <button
               type="button"
@@ -246,7 +264,8 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
               </div>
             </form>
           )}
-        </div>
+          </div>
+        )}
       </section>
 
       <p className="lib-note">{t(lang, "authFooter")}</p>

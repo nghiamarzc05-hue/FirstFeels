@@ -129,10 +129,20 @@ export const login = async (req, res) => {
       ? await bcrypt.compare(password, user.passwordHash)
       : false;
 
+    const usableHash =
+      typeof user?.passwordHash === "string" && user.passwordHash.length > 0;
+
     if (user && (user.hasPassword === false || (user.hasPassword === undefined && user.googleId))) {
       return res.status(409).json({
         message:
           "Tài khoản này đăng nhập bằng Google. Hãy bấm nút Google và nhập đúng email này, hoặc đổi mật khẩu trong phần Cài đặt của app.",
+      });
+    }
+
+    if (user && !usableHash) {
+      return res.status(409).json({
+        message:
+          "Tài khoản này chưa có mật khẩu trên hệ thống. Hãy đặt lại mật khẩu (xem hướng dẫn reset mật khẩu), rồi đăng nhập lại.",
       });
     }
 
@@ -168,6 +178,21 @@ export const getMe = async (req, res) => {
       .status(500)
       .json({ message: "Lỗi hệ thống khi lấy thông tin tài khoản." });
   }
+};
+
+export const getAuthConfig = (req, res) => {
+  const googleMockAllowed =
+    !process.env.VERCEL && process.env.NODE_ENV !== "production";
+  return res.status(200).json({
+    googleEnabled: Boolean(
+      String(process.env.GOOGLE_CLIENT_ID || "").trim() || googleMockAllowed
+    ),
+    googleMode: String(process.env.GOOGLE_CLIENT_ID || "").trim()
+      ? "oauth"
+      : googleMockAllowed
+      ? "local-mock"
+      : "disabled",
+  });
 };
 
 export const googleLogin = async (req, res) => {
@@ -216,7 +241,13 @@ export const googleLogin = async (req, res) => {
       googleId = `local-google-${email}`;
     }
 
-    if (!email || !EMAIL_REGEX.test(email)) {
+    if (!email) {
+      return res.status(503).json({
+        message:
+          "Đăng nhập Google chưa được cấu hình trên máy chủ này. Vui lòng đăng nhập bằng email và mật khẩu.",
+      });
+    }
+    if (!EMAIL_REGEX.test(email)) {
       return res
         .status(400)
         .json({ message: "Email tài khoản Google không hợp lệ." });
