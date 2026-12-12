@@ -1,4 +1,4 @@
-import Workout from "../models/Workout.js";
+﻿import Workout from "../models/Workout.js";
 import SleepLog from "../models/SleepLog.js";
 import WeightLog from "../models/WeightLog.js";
 import {
@@ -22,8 +22,7 @@ const sortByDateDesc = (a, b) => {
   return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
 };
 
-const pickDate = (body, required, isPatch) => {
-  if (isPatch && !has(body, "date") && !required) return { skip: true };
+const pickDate = (body) => {
   const date = String(body?.date || "").trim();
   if (!isDateStr(date)) return { error: "Ngày không đúng định dạng YYYY-MM-DD." };
   return { value: date };
@@ -94,7 +93,7 @@ const buildWorkout = (body, isPatch) => {
     value.type = type;
   }
   if (!isPatch || has(body, "date")) {
-    const date = pickDate(body, false, false);
+    const date = pickDate(body);
     if (date.error) return date;
     value.date = date.value;
   }
@@ -118,7 +117,7 @@ const buildWorkout = (body, isPatch) => {
 const buildSleep = (body, isPatch) => {
   const value = {};
   if (!isPatch || has(body, "date")) {
-    const date = pickDate(body, false, false);
+    const date = pickDate(body);
     if (date.error) return date;
     value.date = date.value;
   }
@@ -135,7 +134,7 @@ const buildSleep = (body, isPatch) => {
 const buildWeight = (body, isPatch) => {
   const value = {};
   if (!isPatch || has(body, "date")) {
-    const date = pickDate(body, false, false);
+    const date = pickDate(body);
     if (date.error) return date;
     value.date = date.value;
   }
@@ -293,3 +292,4 @@ export const createQuickWorkout = async (req, res) => {
       .json({ message: "Lỗi hệ thống khi ghi nhanh buổi tập." });
   }
 };
+

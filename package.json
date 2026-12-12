@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "smoke": "node scripts/smoke-api.mjs",
     "reset-password": "node scripts/reset-password.mjs",
     "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install",
     "dev:backend": "npm --prefix backend run dev",
