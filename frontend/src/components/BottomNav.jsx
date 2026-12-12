@@ -1,7 +1,25 @@
 import { t } from "@/lib/i18n";
 
-export function BottomNav({ activeTab, onChangeTab, lang = "vi" }) {
+export function BottomNav({ activeTab, onChangeTab, lang = "vi", taskCount = 0 }) {
   const tabs = [
+    {
+      id: "dashboard",
+      label: t(lang, "navDashboard"),
+      icon: (
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <path d="M4 11.4 12 4l8 7.4" />
+          <path d="M6 10.5V20h12v-9.5" />
+          <path d="M10 20v-4.5h4V20" />
+        </svg>
+      ),
+    },
     {
       id: "feelings",
       label: t(lang, "navFeelings"),
@@ -56,8 +74,8 @@ export function BottomNav({ activeTab, onChangeTab, lang = "vi" }) {
       ),
     },
     {
-      id: "share",
-      label: t(lang, "navShare"),
+      id: "manage",
+      label: t(lang, "navManage"),
       icon: (
         <svg
           width="22"
@@ -67,11 +85,13 @@ export function BottomNav({ activeTab, onChangeTab, lang = "vi" }) {
           stroke="currentColor"
           strokeWidth="2"
         >
-          <circle cx="9" cy="8" r="3.4" />
-          <path d="M3.6 19.6c.6-3 2.7-4.7 5.4-4.7s4.8 1.7 5.4 4.7" />
-          <path d="M15.8 5.3a3.4 3.4 0 0 1 0 5.6M17.9 15.3c1.4.7 2.3 2 2.6 3.9" />
+          <rect x="4" y="4" width="7" height="7" rx="2" />
+          <rect x="13" y="4" width="7" height="7" rx="2" />
+          <rect x="4" y="13" width="7" height="7" rx="2" />
+          <rect x="13" y="13" width="7" height="7" rx="2" />
         </svg>
       ),
+      count: taskCount,
     },
   ];
 
@@ -91,6 +111,11 @@ export function BottomNav({ activeTab, onChangeTab, lang = "vi" }) {
           {tab.icon}
           {tab.label}
           {tab.badge && <span className="nav-badge">{tab.badge}</span>}
+          {tab.count > 0 && (
+            <span className="nav-count" aria-label={`${tab.count} việc chưa xong`}>
+              {tab.count > 99 ? "99+" : tab.count}
+            </span>
+          )}
         </button>
       ))}
     </nav>

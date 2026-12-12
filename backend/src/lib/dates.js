@@ -1,0 +1,52 @@
+const pad = (n) => String(n).padStart(2, "0");
+
+export const WEEKDAY_LABELS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+
+export const isDateStr = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return (
+    dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d
+  );
+};
+
+export const isDateTimeStr = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+    return false;
+  }
+  const d = new Date(value);
+  return !Number.isNaN(d.getTime());
+};
+
+export const toDateStr = (date = new Date()) =>
+  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+export const parseDate = (value) => {
+  const [y, m, d] = String(value).split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+
+export const addDays = (value, amount) => {
+  const d = parseDate(value);
+  d.setDate(d.getDate() + amount);
+  return toDateStr(d);
+};
+
+export const startOfWeek = (value) => {
+  const d = parseDate(value);
+  return addDays(value, -((d.getDay() + 6) % 7));
+};
+
+export const weekDays = (start) =>
+  Array.from({ length: 7 }, (_, i) => addDays(start, i));
+
+export const todayFromReq = (req) => {
+  const q = String(req.query?.date || "").trim();
+  return isDateStr(q) ? q : toDateStr();
+};
+
+export const currentMonth = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+};
