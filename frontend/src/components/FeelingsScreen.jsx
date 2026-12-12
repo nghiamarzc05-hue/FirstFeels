@@ -231,14 +231,6 @@ function EmotionCurveChart({ curve, lang = "vi" }) {
       <div className="insight">
         Tháng này bạn đã ghi <strong>{monthCount} lần đầu</strong>. {insightText}
       </div>
-      {bookOpen && (
-        <MemoryBookModal
-          user={user}
-          cards={cards}
-          yearReview={yearReview}
-          onClose={() => setBookOpen(false)}
-        />
-      )}
     </section>
   );
 }

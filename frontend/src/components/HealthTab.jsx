@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "@/lib/axios";
 import { BottomSheet } from "@/components/BottomSheet";
 import { EmptyState } from "@/components/EmptyState";
@@ -13,6 +13,8 @@ export function HealthTab({ showToast }) {
   const [sheet, setSheet] = useState("");
   const [saving, setSaving] = useState(false);
   const [quickBusy, setQuickBusy] = useState(false);
+  const [fabHidden, setFabHidden] = useState(false);
+  const fabRef = useRef(null);
 
   const [workoutId, setWorkoutId] = useState("");
   const [wType, setWType] = useState(SPORTS[0]);
@@ -47,6 +49,34 @@ export function HealthTab({ showToast }) {
   useEffect(() => {
     fetchHealth();
   }, [fetchHealth]);
+
+  // Ẩn nút nổi khi nó chồng lên bất kỳ nút thao tác nào (Sửa/Xoá…) để luôn bấm được
+  useEffect(() => {
+    const update = () => {
+      const fab = fabRef.current;
+      if (!fab) return;
+      const rect = fab.getBoundingClientRect();
+      const covered = Array.from(document.querySelectorAll("button")).some((btn) => {
+        if (btn === fab) return false;
+        const r = btn.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return false;
+        return (
+          r.left < rect.right &&
+          r.right > rect.left &&
+          r.top < rect.bottom &&
+          r.bottom > rect.top
+        );
+      });
+      setFabHidden(covered);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [data, sheet]);
 
   const openWorkout = (workout) => {
     if (workout) {
@@ -353,14 +383,17 @@ export function HealthTab({ showToast }) {
       )}
 
       <button
+        ref={fabRef}
         type="button"
-        className="fab"
+        className={`fab${fabHidden ? " is-hidden" : ""}`}
         onClick={handleQuick}
         disabled={quickBusy}
         aria-label="Tập xong, ghi nhanh buổi tập"
       >
         {quickBusy ? "…" : "Tập xong"}
       </button>
+
+      <div className="tab-tail" aria-hidden="true" />
 
       {sheet === "workout" && (
         <BottomSheet
