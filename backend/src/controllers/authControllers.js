@@ -129,6 +129,13 @@ export const login = async (req, res) => {
       ? await bcrypt.compare(password, user.passwordHash)
       : false;
 
+    if (user && (user.hasPassword === false || (user.hasPassword === undefined && user.googleId))) {
+      return res.status(409).json({
+        message:
+          "Tài khoản này đăng nhập bằng Google. Hãy bấm nút Google và nhập đúng email này, hoặc đổi mật khẩu trong phần Cài đặt của app.",
+      });
+    }
+
     if (!user || !valid) {
       return res
         .status(401)

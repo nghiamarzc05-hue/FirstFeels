@@ -82,10 +82,14 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
       );
       onAuthSuccess(user);
     } catch (err) {
-      setErrorMessage(
+      const message =
         err.response?.data?.message ||
-          "Không kết nối được máy chủ. Vui lòng kiểm tra backend."
-      );
+        "Không kết nối được máy chủ. Vui lòng kiểm tra backend.";
+      setErrorMessage(message);
+      if (err.response?.status === 409 && message.includes("Google")) {
+        setGoogleEmail(trimmedEmail);
+        setGooglePromptOpen(true);
+      }
     } finally {
       setSubmitting(false);
     }
