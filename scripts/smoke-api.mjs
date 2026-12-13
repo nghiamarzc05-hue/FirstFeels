@@ -3,6 +3,7 @@
 process.env.VERCEL = "1";
 process.env.MONGO_URI = "";
 process.env.MONGODB_CONNECTIONSTRING = "";
+process.env.GOOGLE_CLIENT_ID = "";
 process.env.JWT_SECRET = process.env.JWT_SECRET || "smoke-local-secret";
 
 const { default: app } = await import("../backend/src/server.js");
@@ -61,6 +62,18 @@ check(
     cfg.data?.googleMode === "disabled" &&
     cfg.data?.oauthConfigured === false,
   JSON.stringify(cfg.data)
+);
+process.env.GOOGLE_CLIENT_ID = "smoke-test-client.apps.googleusercontent.com";
+const cfgOauth = await call("GET", "/auth/config");
+process.env.GOOGLE_CLIENT_ID = "";
+check(
+  "auth/config: bật Google OAuth khi có GOOGLE_CLIENT_ID",
+  cfgOauth.status === 200 &&
+    cfgOauth.data?.googleEnabled === true &&
+    cfgOauth.data?.googleMode === "oauth" &&
+    cfgOauth.data?.oauthConfigured === true &&
+    cfgOauth.data?.googleClientId === "smoke-test-client.apps.googleusercontent.com",
+  JSON.stringify(cfgOauth.data)
 );
 
 const me = await call("GET", "/auth/me", { token: A });

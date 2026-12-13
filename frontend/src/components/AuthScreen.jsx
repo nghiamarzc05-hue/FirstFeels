@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api, { TOKEN_KEY, USER_KEY } from "@/lib/axios";
 import { t } from "@/lib/i18n";
 
@@ -11,18 +11,32 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
   const [errorMessage, setErrorMessage] = useState("");
   const [googlePromptOpen, setGooglePromptOpen] = useState(false);
   const [googleEmail, setGoogleEmail] = useState("");
-  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [googleConfig, setGoogleConfig] = useState({
+    enabled: false,
+    mode: "disabled",
+    clientId: "",
+  });
+  const [googleLoadError, setGoogleLoadError] = useState("");
+  const googleBtnRef = useRef(null);
+  const googleCallbackRef = useRef(null);
 
   useEffect(() => {
     let alive = true;
     api
       .get("/auth/config")
       .then((res) => {
-        if (alive) setGoogleEnabled(Boolean(res.data?.googleEnabled));
+        if (!alive) return;
+        setGoogleConfig({
+          enabled: Boolean(res.data?.googleEnabled),
+          mode: res.data?.googleMode || "disabled",
+          clientId: res.data?.googleClientId || "",
+        });
       })
       .catch((err) => {
         console.error("[ui] Không đọc được cấu hình đăng nhập Google:", err.message);
-        if (alive) setGoogleEnabled(false);
+        if (alive) {
+          setGoogleConfig({ enabled: false, mode: "disabled", clientId: "" });
+        }
       });
     return () => {
       alive = false;
@@ -33,6 +47,112 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
     setMode(next);
     setErrorMessage("");
   };
+
+  const handleGoogleCredential = async (response) => {
+    const credential = response?.credential;
+    if (!credential) {
+      setErrorMessage("Không nhận được xác thực từ Google. Vui lòng thử lại.");
+      return;
+    }
+    setSubmitting(true);
+    setErrorMessage("");
+    try {
+      const res = await api.post("/auth/google", { credential });
+      const { token, user } = res.data;
+      localStorage.setItem(TOKEN_KEY, token);
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+      showToast(`Đã đăng nhập bằng Google (${user.displayName})`);
+      onAuthSuccess(user);
+    } catch (err) {
+      setErrorMessage(
+        err.response?.data?.message || "Không đăng nhập được bằng Google."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  googleCallbackRef.current = handleGoogleCredential;
+
+  useEffect(() => {
+    if (googleConfig.mode !== "oauth" || !googleConfig.clientId) return undefined;
+    let alive = true;
+    setGoogleLoadError("");
+
+    const renderGoogleButton = () => {
+      if (!alive || !googleBtnRef.current || !window.google?.accounts?.id) return;
+      try {
+        const btnWidth = Math.min(
+          380,
+          Math.max(220, Math.floor(googleBtnRef.current.offsetWidth || 320))
+        );
+        const isDark =
+          document.documentElement.dataset.theme === "dark" ||
+          (document.documentElement.dataset.theme !== "light" &&
+            window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+
+        googleBtnRef.current.innerHTML = "";
+        window.google.accounts.id.initialize({
+          client_id: googleConfig.clientId,
+          callback: (resp) => googleCallbackRef.current?.(resp),
+          auto_select: false,
+          cancel_on_tap_outside: true,
+        });
+        window.google.accounts.id.renderButton(googleBtnRef.current, {
+          type: "standard",
+          theme: isDark ? "filled_black" : "outline",
+          size: "large",
+          shape: "pill",
+          text: "continue_with",
+          logo_alignment: "left",
+          width: btnWidth,
+          locale: lang === "ja" ? "ja" : lang === "en" ? "en" : "vi",
+        });
+      } catch (err) {
+        console.error("[ui] Lỗi khởi tạo nút Google OAuth:", err);
+        if (alive) {
+          setGoogleLoadError(
+            "Không tải được nút đăng nhập Google. Em thử tải lại trang hoặc đăng nhập bằng email nhé."
+          );
+        }
+      }
+    };
+
+    if (window.google?.accounts?.id) {
+      renderGoogleButton();
+      return () => {
+        alive = false;
+      };
+    }
+
+    let script = document.getElementById("google-gsi-client");
+    if (!script) {
+      script = document.createElement("script");
+      script.id = "google-gsi-client";
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+
+    const onLoad = () => renderGoogleButton();
+    const onError = () => {
+      if (alive) {
+        setGoogleLoadError(
+          "Không tải được nút đăng nhập Google. Em thử tải lại trang hoặc đăng nhập bằng email nhé."
+        );
+      }
+    };
+
+    script.addEventListener("load", onLoad);
+    script.addEventListener("error", onError);
+
+    return () => {
+      alive = false;
+      script.removeEventListener("load", onLoad);
+      script.removeEventListener("error", onError);
+    };
+  }, [googleConfig.mode, googleConfig.clientId, lang]);
 
   const handleGoogleLogin = async (e) => {
     e.preventDefault();
@@ -103,7 +223,11 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
         err.response?.data?.message ||
         "Không kết nối được máy chủ. Vui lòng kiểm tra backend.";
       setErrorMessage(message);
-      if (err.response?.status === 409 && message.includes("Google") && googleEnabled) {
+      if (
+        err.response?.status === 409 &&
+        message.includes("Google") &&
+        googleConfig.mode === "local-mock"
+      ) {
         setGoogleEmail(trimmedEmail);
         setGooglePromptOpen(true);
       }
@@ -205,7 +329,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
           </div>
         </form>
 
-        {googleEnabled && (
+        {googleConfig.enabled && (
           <div
             style={{
               marginTop: 14,
@@ -213,7 +337,26 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
               borderTop: "1px solid var(--line)",
             }}
           >
-            {!googlePromptOpen ? (
+            {googleConfig.mode === "oauth" ? (
+              <div style={{ display: "grid", gap: 8 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "center",
+                    minHeight: 44,
+                    opacity: submitting ? 0.6 : 1,
+                    pointerEvents: submitting ? "none" : "auto",
+                  }}
+                >
+                  <div ref={googleBtnRef} style={{ width: "100%", display: "flex", justifyContent: "center" }} />
+                </div>
+                {googleLoadError && (
+                  <p style={{ fontSize: 13, color: "var(--accent-ink)", textAlign: "center", margin: 0 }}>
+                    {googleLoadError}
+                  </p>
+                )}
+              </div>
+            ) : !googlePromptOpen ? (
               <button
                 type="button"
                 className="btn-ghost"

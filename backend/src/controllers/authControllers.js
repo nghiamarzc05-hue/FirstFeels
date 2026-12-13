@@ -142,7 +142,7 @@ export const login = async (req, res) => {
     if (user && (user.hasPassword === false || (user.hasPassword === undefined && user.googleId))) {
       return res.status(409).json({
         message:
-          "Tài khoản này đăng nhập bằng Google. Hãy bấm nút Google và nhập đúng email này, hoặc đổi mật khẩu trong phần Cài đặt của app.",
+          "Tài khoản này đăng nhập bằng Google. Hãy bấm nút Google bên dưới, hoặc đặt mật khẩu trong phần Cài đặt của app.",
       });
     }
 
@@ -210,12 +210,14 @@ const isLoopbackRequest = (req) => {
 };
 
 export const getAuthConfig = (req, res) => {
+  const clientId = configuredGoogleClientId();
   const mockAllowed = googleMockAllowed();
-  const oauthConfigured = Boolean(configuredGoogleClientId());
+  const oauthConfigured = Boolean(clientId);
   return res.status(200).json({
-    googleEnabled: mockAllowed,
+    googleEnabled: oauthConfigured || mockAllowed,
     googleMode: oauthConfigured ? "oauth" : mockAllowed ? "local-mock" : "disabled",
     oauthConfigured,
+    googleClientId: oauthConfigured ? clientId : "",
   });
 };
 
@@ -237,7 +239,8 @@ export const googleLogin = async (req, res) => {
       const verifyRes = await fetch(
         `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(
           credential
-        )}`
+        )}`,
+        { signal: AbortSignal.timeout(10000) }
       );
       if (!verifyRes.ok) {
         return res
@@ -245,6 +248,15 @@ export const googleLogin = async (req, res) => {
           .json({ message: "Token Google không hợp lệ hoặc đã hết hạn." });
       }
       const payload = await verifyRes.json();
+      const validIssuers = new Set([
+        "https://accounts.google.com",
+        "accounts.google.com",
+      ]);
+      if (payload.iss && !validIssuers.has(String(payload.iss))) {
+        return res
+          .status(401)
+          .json({ message: "Nguồn phát hành token Google không hợp lệ." });
+      }
       if (payload.aud !== configuredClientId) {
         return res
           .status(401)
@@ -332,6 +344,9 @@ export const googleLogin = async (req, res) => {
         message:
           "Email này đã đăng ký bằng mật khẩu, vui lòng đăng nhập bằng mật khẩu.",
       });
+    } else if (googleId && !user.googleId) {
+      user.googleId = googleId;
+      saveMemoryStore();
     }
     const token = signToken(user._id);
     return res.status(200).json({ token, user: formatUser(user) });
