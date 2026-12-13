@@ -11,6 +11,8 @@ import {
   isDateTimeStr,
   todayFromReq,
   nowFromReq,
+  tzFromReq,
+  overdueMs,
   startOfWeek,
   weekDays,
 } from "../lib/dates.js";
@@ -18,20 +20,20 @@ import { text, oneOf, has, int } from "../lib/validators.js";
 
 const FILTERS = ["today", "week", "all"];
 
-const isOverdue = (task, nowMs = Date.now()) =>
-  !task.done && Boolean(task.dueAt) && new Date(task.dueAt).getTime() < nowMs;
+const isOverdue = (task, nowMs = Date.now(), tz = null) =>
+  !task.done && Boolean(task.dueAt) && overdueMs(task, nowMs, tz) < 0;
 
 const SCORE_FIELDS = ["impact", "urgency", "fit"];
 const SCORE_LABEL = "Điểm chấm phải là số nguyên từ 1 đến 5.";
 
-const formatTask = (task, nowMs = Date.now()) => ({
+const formatTask = (task, nowMs = Date.now(), tz = null) => ({
   _id: task._id,
   title: task.title,
   dueAt: task.dueAt || "",
   note: task.note || "",
   done: Boolean(task.done),
   doneAt: task.doneAt || null,
-  overdue: isOverdue(task, nowMs),
+  overdue: isOverdue(task, nowMs, tz),
   impact: task.impact ?? null,
   urgency: task.urgency ?? null,
   fit: task.fit ?? null,
@@ -53,6 +55,7 @@ export const getMyTasks = async (req, res) => {
     const filter = oneOf(req.query?.filter, FILTERS) || "today";
     const today = todayFromReq(req);
     const nowMs = nowFromReq(req);
+    const tz = tzFromReq(req);
     const weekStart = startOfWeek(today);
     const weekEnd = weekDays(weekStart)[6];
 
@@ -60,11 +63,11 @@ export const getMyTasks = async (req, res) => {
     const matched = rows.filter(
       (task) =>
         inFilter(task, filter, today, weekStart, weekEnd) ||
-        (filter !== "all" && isOverdue(task, nowMs))
+        (filter !== "all" && isOverdue(task, nowMs, tz))
     );
     const open = matched
       .filter((t) => !t.done)
-      .map((task) => formatTask(task, nowMs))
+      .map((task) => formatTask(task, nowMs, tz))
       .sort(compareTasksByPriority);
     const done = matched
       .filter((t) => t.done)
@@ -74,7 +77,7 @@ export const getMyTasks = async (req, res) => {
           new Date(a.doneAt || a.createdAt || 0).getTime()
       )
       .slice(0, 30)
-      .map((task) => formatTask(task, nowMs));
+      .map((task) => formatTask(task, nowMs, tz));
 
     return res.status(200).json({
       filter,
@@ -83,7 +86,7 @@ export const getMyTasks = async (req, res) => {
       weekEnd,
       counts: {
         open: rows.filter((t) => !t.done).length,
-        overdue: rows.filter((t) => isOverdue(t, nowMs)).length,
+        overdue: rows.filter((t) => isOverdue(t, nowMs, tz)).length,
       },
       open,
       done,

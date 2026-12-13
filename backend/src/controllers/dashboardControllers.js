@@ -12,14 +12,16 @@ import {
   isDateStr,
   toDateStr,
   nowFromReq,
+  tzFromReq,
+  overdueMs,
   startOfWeek,
   weekDays,
   WEEKDAY_LABELS,
 } from "../lib/dates.js";
 import { isMonthStr, round1 } from "../lib/validators.js";
 
-const isOverdue = (task, nowMs = Date.now()) =>
-  Boolean(task.dueAt) && new Date(task.dueAt).getTime() < nowMs;
+const isOverdue = (task, nowMs = Date.now(), tz = null) =>
+  Boolean(task.dueAt) && overdueMs(task, nowMs, tz) < 0;
 
 const latestFeeling = async (userId) => {
   if (isMongoConnected()) {
@@ -52,6 +54,7 @@ export const getDashboard = async (req, res) => {
     const rawDate = String(req.query?.date || "").trim();
     const date = isDateStr(rawDate) ? rawDate : toDateStr();
     const nowMs = nowFromReq(req);
+    const tz = tzFromReq(req);
     const weekStart = startOfWeek(date);
     const weekEnd = weekDays(weekStart)[6];
 
@@ -72,7 +75,7 @@ export const getDashboard = async (req, res) => {
 
     const openTasks = tasks
       .filter((task) => !task.done)
-      .map((task) => ({ ...task, overdue: isOverdue(task, nowMs) }))
+      .map((task) => ({ ...task, overdue: isOverdue(task, nowMs, tz) }))
       .sort(compareTasksByPriority);
     const top = openTasks[0] || null;
 

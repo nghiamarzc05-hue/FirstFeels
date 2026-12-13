@@ -51,9 +51,35 @@ export const todayFromReq = (req) => {
 
 export const nowFromReq = (req) => {
   const raw = String(req.query?.now || "").trim();
+  const tz = tzFromReq(req);
   if (!raw) return Date.now();
+  if (tz !== null && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) {
+    return toClientMs(raw, tz);
+  }
   const parsed = new Date(raw);
   return Number.isNaN(parsed.getTime()) ? Date.now() : parsed.getTime();
+};
+
+export const tzFromReq = (req) => {
+  const raw = Number(req.query?.tz);
+  return Number.isFinite(raw) && Math.abs(raw) <= 900 ? Math.round(raw) : null;
+};
+
+// Giờ local "YYYY-MM-DDTHH:mm" + số phút lệch múi giờ (đông dương) → mốc UTC thật
+export const toClientMs = (dateTimeStr, tzMinutes = 0) => {
+  if (typeof dateTimeStr !== "string") return null;
+  const base = Date.parse(`${dateTimeStr}Z`);
+  if (Number.isNaN(base)) return null;
+  return base - Number(tzMinutes) * 60000;
+};
+
+export const overdueMs = (task, nowMs = Date.now(), tz = null) => {
+  if (!task?.dueAt) return Number.POSITIVE_INFINITY;
+  const dueMs =
+    tz === null
+      ? new Date(task.dueAt).getTime()
+      : toClientMs(task.dueAt, tz);
+  return Number.isNaN(dueMs) ? Number.POSITIVE_INFINITY : dueMs - nowMs;
 };
 
 export const currentMonth = () => {

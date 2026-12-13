@@ -2,7 +2,9 @@ const isNumericString = (value) =>
   typeof value === "string" && /^[+-]?\d+(\.\d+)?$/.test(value.trim());
 
 export const text = (value, max) => {
-  const s = String(value ?? "").trim();
+  if (value === null || value === undefined) return "";
+  if (typeof value !== "string") return null;
+  const s = value.trim();
   return s.length > max ? null : s;
 };
 
@@ -22,7 +24,7 @@ export const int = (value, min, max) => {
 };
 
 export const oneOf = (value, list) =>
-  list.includes(String(value ?? "")) ? String(value) : null;
+  typeof value === "string" && list.includes(value) ? value : null;
 
 export const isMonthStr = (value) =>
   typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value.trim());

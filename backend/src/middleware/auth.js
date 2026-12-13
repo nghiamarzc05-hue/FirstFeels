@@ -2,10 +2,18 @@ import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import { isMongoConnected } from "../config/db.js";
 
+let warnedFallbackSecret = false;
+
 export const getJwtSecret = () => {
   const secret = (process.env.JWT_SECRET || "").trim();
   if (secret) return secret;
   if (!process.env.VERCEL && process.env.NODE_ENV !== "production") {
+    if (!warnedFallbackSecret) {
+      warnedFallbackSecret = true;
+      console.warn(
+        "[auth] CẢNH BÁO: chưa đặt JWT_SECRET, đang dùng secret dev mặc định. Chỉ dùng cho máy local — khi deploy (kể cả VPS/staging) phải đặt JWT_SECRET thật."
+      );
+    }
     return "firstfeels-local-fallback-secret-2026";
   }
   return "";

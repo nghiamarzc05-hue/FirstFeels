@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --bg: #f3ede3;
   --bg-ambient: #e9dfcd;
   --surface: #fffdf8;
@@ -36,6 +36,8 @@
     --teal-soft: #17352d;
     --amber: #eda93f;
     --amber-soft: #3a2d13;
+    --rose: #f0788f;
+    --rose-soft: rgba(240, 120, 143, 0.16);
     --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   }
 }
@@ -56,6 +58,8 @@
   --teal-soft: #17352d;
   --amber: #eda93f;
   --amber-soft: #3a2d13;
+  --rose: #f0788f;
+  --rose-soft: rgba(240, 120, 143, 0.16);
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 
@@ -1673,7 +1677,7 @@ input[type="range"] {
   border-left: 3px solid var(--rose);
   border-radius: 6px;
   padding-left: 10px;
-  background: rgba(184, 58, 94, 0.06);
+  background: var(--rose-soft);
   margin: 4px 0;
 }
 
@@ -1857,6 +1861,7 @@ input[type="range"] {
 
 .fab.is-hidden {
   opacity: 0;
+  visibility: hidden;
   transform: scale(0.88);
   pointer-events: none;
 }
@@ -2155,3 +2160,4 @@ input[type="range"] {
   background: var(--accent);
   border-radius: 6px 6px 0 0;
 }
+

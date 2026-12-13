@@ -12,6 +12,7 @@ export function FoodTab({ showToast, currency = "JPY" }) {
   const sym = currencySymbol(currency);
   const fmt = (val) => formatCurrency(val, currency);
   const [date, setDate] = useState(() => toDateStr());
+  const [formDate, setFormDate] = useState(() => toDateStr());
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sheet, setSheet] = useState("");
@@ -50,6 +51,7 @@ export function FoodTab({ showToast, currency = "JPY" }) {
 
   const openMeal = (meal) => {
     setEditId(meal?._id || "");
+    setFormDate(meal?.date || date);
     setMealForm({
       meal: meal?.meal || defaultMealForHour(),
       name: meal?.name || "",
@@ -103,7 +105,7 @@ export function FoodTab({ showToast, currency = "JPY" }) {
     setSaving(true);
     try {
       const payload = {
-        date,
+        date: formDate,
         meal: mealForm.meal,
         name,
         protein: Number(mealForm.protein || 0),
@@ -117,7 +119,11 @@ export function FoodTab({ showToast, currency = "JPY" }) {
       setSheet("");
       setEditId("");
       showToast(editId ? "Đã cập nhật bữa ăn" : "Đã ghi bữa ăn");
-      fetchMeals();
+      if (!editId && formDate !== date) {
+        setDate(formDate);
+      } else {
+        fetchMeals();
+      }
     } catch (err) {
       showToast(err.response?.data?.message || "Không lưu được bữa ăn");
     } finally {
@@ -304,8 +310,8 @@ export function FoodTab({ showToast, currency = "JPY" }) {
               <input
                 id="m-date"
                 type="date"
-                value={date}
-                onChange={(e) => e.target.value && setDate(e.target.value)}
+                value={formDate}
+                onChange={(e) => e.target.value && setFormDate(e.target.value)}
               />
             </div>
             <div>

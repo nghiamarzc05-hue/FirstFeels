@@ -146,7 +146,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
         <form onSubmit={handleSubmit} noValidate>
           {mode === "register" && (
             <div className="field">
-              <label htmlFor="auth-name">Tên hiển thị</label>
+              <label htmlFor="auth-name">{t(lang, "displayNameLabel")}</label>
               <input
                 id="auth-name"
                 type="text"
@@ -159,7 +159,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
           )}
 
           <div className="field">
-            <label htmlFor="auth-email">Email</label>
+            <label htmlFor="auth-email">{t(lang, "emailLabel")}</label>
             <input
               id="auth-email"
               type="email"
@@ -172,7 +172,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
 
           <div className="field">
             <label htmlFor="auth-password">
-              Mật khẩu{" "}
+              {t(lang, "passwordLabel")}{" "}
               {mode === "register" && (
                 <span className="opt">(tối thiểu 6 ký tự)</span>
               )}
@@ -276,3 +276,4 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
     </main>
   );
 }
+

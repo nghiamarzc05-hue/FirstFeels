@@ -50,31 +50,43 @@ export function HealthTab({ showToast }) {
     fetchHealth();
   }, [fetchHealth]);
 
-  // Ẩn nút nổi khi nó chồng lên bất kỳ nút thao tác nào (Sửa/Xoá…) để luôn bấm được
+  // Ẩn nút nổi khi nó chồng lên nút thao tác (Sửa/Xoá…) để không che nút nào
   useEffect(() => {
+    let frame = 0;
     const update = () => {
       const fab = fabRef.current;
-      if (!fab) return;
+      if (!fab || sheet) return;
       const rect = fab.getBoundingClientRect();
-      const covered = Array.from(document.querySelectorAll("button")).some((btn) => {
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const radius = rect.width / 2;
+      const covered = Array.from(
+        document.querySelectorAll(".card button, .tx-row button")
+      ).some((btn) => {
         if (btn === fab) return false;
         const r = btn.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) return false;
-        return (
-          r.left < rect.right &&
-          r.right > rect.left &&
-          r.top < rect.bottom &&
-          r.bottom > rect.top
-        );
+        if (r.bottom < 0 || r.top > window.innerHeight) return false;
+        const dx = Math.max(r.left - cx, 0, cx - r.right);
+        const dy = Math.max(r.top - cy, 0, cy - r.bottom);
+        return dx * dx + dy * dy <= radius * radius;
       });
       setFabHidden(covered);
     };
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        update();
+      });
+    };
     update();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
     return () => {
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
     };
   }, [data, sheet]);
 
@@ -388,6 +400,8 @@ export function HealthTab({ showToast }) {
         className={`fab${fabHidden ? " is-hidden" : ""}`}
         onClick={handleQuick}
         disabled={quickBusy}
+        tabIndex={fabHidden ? -1 : 0}
+        aria-hidden={fabHidden ? "true" : "false"}
         aria-label="Tập xong, ghi nhanh buổi tập"
       >
         {quickBusy ? "…" : "Tập xong"}
@@ -546,3 +560,4 @@ export function HealthTab({ showToast }) {
     </div>
   );
 }
+

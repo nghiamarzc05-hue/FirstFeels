@@ -228,6 +228,7 @@ export default function App() {
     setSettingsOpen(false);
     setNotifications([]);
     setUnreadCount(0);
+    setTaskCount(0);
     setActiveTab("dashboard");
     setManageTab("health");
     showToast("Đã đăng xuất khỏi tài khoản");
@@ -316,6 +317,7 @@ export default function App() {
                 showToast={showToast}
                 onTasksChanged={refreshTaskCount}
                 initialTab={manageTab}
+                onTabChange={setManageTab}
                 currency={currency}
               />
             )}

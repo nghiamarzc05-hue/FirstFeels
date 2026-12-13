@@ -25,6 +25,8 @@ export const toLocalDateTimeStr = (d = new Date()) => {
   return `${toDateStr(d)}T${hh}:${mm}`;
 };
 
+export const tzOffsetMinutes = (d = new Date()) => -d.getTimezoneOffset();
+
 export const parseDate = (value) => {
   const [y, m, d] = String(value).split("-").map(Number);
   return new Date(y, m - 1, d);

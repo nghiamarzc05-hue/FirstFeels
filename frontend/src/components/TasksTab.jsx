@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "@/lib/axios";
 import { BottomSheet } from "@/components/BottomSheet";
 import { EmptyState } from "@/components/EmptyState";
@@ -7,6 +7,7 @@ import {
   formatDueLabel,
   toDateStr,
   toLocalDateTimeStr,
+  tzOffsetMinutes,
 } from "@/lib/lifeData";
 import { formatDayMonth } from "@/lib/utils";
 
@@ -37,21 +38,32 @@ export function TasksTab({ showToast, onTasksChanged }) {
   const [scoring, setScoring] = useState(false);
   const [scores, setScores] = useState({ impact: 3, urgency: 3, fit: 3 });
   const [saving, setSaving] = useState(false);
+  const reqSeqRef = useRef(0);
 
   const fetchTasks = useCallback(async () => {
+    const seq = reqSeqRef.current + 1;
+    reqSeqRef.current = seq;
     try {
       const res = await api.get("/life/tasks", {
-        params: { filter, date: toDateStr(), now: toLocalDateTimeStr() },
+        params: {
+          filter,
+          date: toDateStr(),
+          now: toLocalDateTimeStr(),
+          tz: tzOffsetMinutes(),
+        },
       });
+      if (seq !== reqSeqRef.current) return;
       setData(res.data);
     } catch (err) {
+      if (seq !== reqSeqRef.current) return;
       showToast(err.response?.data?.message || "Không tải được danh sách việc");
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) setLoading(false);
     }
   }, [filter, showToast]);
 
   useEffect(() => {
+    setLoading(true);
     fetchTasks();
   }, [fetchTasks]);
 
@@ -409,3 +421,4 @@ export function TasksTab({ showToast, onTasksChanged }) {
     </div>
   );
 }
+

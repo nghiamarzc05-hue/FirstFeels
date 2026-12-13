@@ -35,16 +35,24 @@ export function strangeLabel(pct) {
   return `${v}% — lạ hoắc`;
 }
 
+const parseDateValue = (input) => {
+  if (typeof input === "string" && /^\d{4}-\d{2}-\d{2}/.test(input)) {
+    const [y, m, d] = input.slice(0, 10).split("-").map(Number);
+    return new Date(y, m - 1, d);
+  }
+  return new Date(input);
+};
+
 export function formatShortDate(dateInput) {
   if (!dateInput) return "";
-  const d = new Date(dateInput);
+  const d = parseDateValue(dateInput);
   if (Number.isNaN(d.getTime())) return String(dateInput);
   return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
 }
 
 export function formatDayMonth(dateInput) {
   if (!dateInput) return "";
-  const d = new Date(dateInput);
+  const d = parseDateValue(dateInput);
   if (Number.isNaN(d.getTime())) return "";
   return `${d.getDate()}/${d.getMonth() + 1}`;
 }

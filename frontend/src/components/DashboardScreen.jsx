@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/axios";
-import { toDateStr, toLocalDateTimeStr } from "@/lib/lifeData";
+import { toDateStr, toLocalDateTimeStr, tzOffsetMinutes } from "@/lib/lifeData";
 import {
   formatCurrency,
   formatRelativeTime,
@@ -25,6 +25,7 @@ export function DashboardScreen({ user, showToast, onNavigate, currency = "JPY" 
           date: toDateStr(),
           month: toDateStr().slice(0, 7),
           now: toLocalDateTimeStr(),
+          tz: tzOffsetMinutes(),
         },
       });
       setData(res.data);
@@ -223,3 +224,4 @@ export function DashboardScreen({ user, showToast, onNavigate, currency = "JPY" 
     </section>
   );
 }
+

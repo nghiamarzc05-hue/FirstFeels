@@ -54,7 +54,14 @@ check("Đăng ký 2 user", Boolean(A) && Boolean(B));
 const login = await call("POST", "/auth/login", { body: { email: "khong-ton-tai@smoke.local", password: "matkhau123" } });
 check("Đăng nhập email lạ trả 401", login.status === 401);
 const cfg = await call("GET", "/auth/config");
-check("auth/config trả JSON", cfg.status === 200 && typeof cfg.data?.googleEnabled === "boolean");
+check(
+  "auth/config: tắt Google đúng khi chưa cấu hình OAuth",
+  cfg.status === 200 &&
+    cfg.data?.googleEnabled === false &&
+    cfg.data?.googleMode === "disabled" &&
+    cfg.data?.oauthConfigured === false,
+  JSON.stringify(cfg.data)
+);
 
 const me = await call("GET", "/auth/me", { token: A });
 check("auth/me với token", me.status === 200 && Boolean(me.data?.user));
@@ -72,9 +79,25 @@ check(
   (await call("POST", "/life/health/workouts", { token: A, body: { type: "Gym", date: dstr, minutes: -1 } })).status === 400 &&
     (await call("POST", "/life/health/workouts", { token: A, body: { type: "Gym", date: "12/12/2026", minutes: 10 } })).status === 400
 );
+const deletedWorkout = await call("DELETE", `/life/health/workouts/${w.data.workout._id}`, { token: A });
+const afterDelete = await call("GET", `/life/health?date=${dstr}`, { token: A });
+check("Sức khoẻ: xoá bản ghi hoạt động", deletedWorkout.status === 200 && afterDelete.data?.week?.workouts === 0);
 
 const quick = await call("POST", "/life/health/quick", { token: A, body: { date: dstr } });
 check("Nút Tập xong dùng mặc định", quick.status === 201 && quick.data?.workout?.minutes === 40);
+
+const tzTask = await call("POST", "/life/tasks", { token: A, body: { title: "Việc 8h sáng", dueAt: `${dstr}T08:00` } });
+const tzList = await call(
+  "GET",
+  `/life/tasks?filter=all&date=${dstr}&now=${dstr}T09:00&tz=540`,
+  { token: A }
+);
+const tzItem = (tzList.data?.open || []).find((t) => t._id === tzTask.data?.task?._id);
+check(
+  "Quá hạn tính đúng theo múi giờ client gửi (JST +9)",
+  tzItem?.overdue === true,
+  JSON.stringify(tzItem && { overdue: tzItem.overdue, dueAt: tzItem.dueAt })
+);
 
 const task = await call("POST", "/life/tasks", {
   token: A,
@@ -92,7 +115,7 @@ check(
   list.data?.open?.some((t) => t._id === overdueTask.data.task._id && t.overdue === true)
 );
 await call("PATCH", `/life/tasks/${task.data.task._id}`, { token: A, body: { done: true } });
-check("Việc: đếm còn lại", (await call("GET", "/life/tasks/count", { token: A })).data?.open === 1);
+check("Việc: đếm còn lại", (await call("GET", "/life/tasks/count", { token: A })).data?.open === 2);
 
 await call("PUT", "/life/settings", { token: A, body: { proteinGoal: 100, foodBudget: 1500 } });
 await call("POST", "/life/meals", { token: A, body: { date: dstr, meal: "sang", name: "Trứng", protein: 30, price: 200 } });
@@ -112,8 +135,8 @@ const dash = await call("GET", `/dashboard?date=${dstr}&month=${month}&now=${dst
 check(
   "Dashboard: số liệu của chính user",
   dash.status === 200 &&
-    dash.data?.tasks?.openCount === 1 &&
-    dash.data?.health?.workouts === 2 &&
+    dash.data?.tasks?.openCount === 2 &&
+    dash.data?.health?.workouts === 1 &&
     dash.data?.food?.protein === 30
 );
 check("Dashboard: thiếu token trả 401", (await call("GET", "/dashboard")).status === 401);
@@ -135,3 +158,5 @@ const failed = results.filter((r) => !r.ok);
 console.log(`\nTỔNG: ${results.length - failed.length}/${results.length} PASS`);
 server.close();
 process.exit(failed.length ? 1 : 0);
+
+

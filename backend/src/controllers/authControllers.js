@@ -46,6 +46,16 @@ export const findUserByIdAnyMode = async (userId) => {
   return users.find((u) => String(u._id) === String(userId)) || null;
 };
 
+const verifyPassword = async (rawPassword, passwordHash) => {
+  if (typeof passwordHash !== "string" || !passwordHash) return false;
+  try {
+    return await bcrypt.compare(String(rawPassword || ""), passwordHash);
+  } catch (error) {
+    console.error("[auth] Lỗi so sánh mật khẩu:", error.message);
+    return false;
+  }
+};
+
 export const register = async (req, res) => {
   try {
     const rawName = req.body?.displayName ?? req.body?.name ?? "";
@@ -145,12 +155,7 @@ export const login = async (req, res) => {
 
     let valid = false;
     if (user && usableHash) {
-      try {
-        valid = await bcrypt.compare(password, user.passwordHash);
-      } catch (error) {
-        console.error("[auth] Lỗi so sánh mật khẩu:", error.message);
-        valid = false;
-      }
+      valid = await verifyPassword(password, user.passwordHash);
     }
 
     if (!user || !valid) {
@@ -206,9 +211,11 @@ const isLoopbackRequest = (req) => {
 
 export const getAuthConfig = (req, res) => {
   const mockAllowed = googleMockAllowed();
+  const oauthConfigured = Boolean(configuredGoogleClientId());
   return res.status(200).json({
     googleEnabled: mockAllowed,
-    googleMode: mockAllowed ? "local-mock" : "disabled",
+    googleMode: oauthConfigured ? "oauth" : mockAllowed ? "local-mock" : "disabled",
+    oauthConfigured,
   });
 };
 
@@ -362,7 +369,7 @@ export const updateProfileAndSettings = async (req, res) => {
         const needsCurrentCheck =
           user.hasPassword !== undefined ? Boolean(user.hasPassword) : !user.googleId;
         if (needsCurrentCheck) {
-          const ok = await bcrypt.compare(String(currentPassword || ""), user.passwordHash);
+          const ok = await verifyPassword(currentPassword, user.passwordHash);
           if (!ok) {
             return res.status(400).json({ message: "Mật khẩu hiện tại chưa đúng." });
           }
@@ -412,7 +419,7 @@ export const updateProfileAndSettings = async (req, res) => {
       const needsCurrentCheck =
         user.hasPassword !== undefined ? Boolean(user.hasPassword) : !user.googleId;
       if (needsCurrentCheck) {
-        const ok = await bcrypt.compare(String(currentPassword || ""), user.passwordHash);
+        const ok = await verifyPassword(currentPassword, user.passwordHash);
         if (!ok) {
           return res.status(400).json({ message: "Mật khẩu hiện tại chưa đúng." });
         }
