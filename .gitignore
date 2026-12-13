@@ -5,3 +5,7 @@ dist/
 backend/.data/
 *.log
 .DS_Store
+.vercel
+.env*
+!.env.example
+!**/.env.example

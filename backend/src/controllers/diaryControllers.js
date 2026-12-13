@@ -3,11 +3,12 @@ import mongoose from "mongoose";
 import DiaryEntry from "../models/DiaryEntry.js";
 import { isMongoConnected } from "../config/db.js";
 import { getMemoryStore, saveMemoryStore } from "../config/memoryStore.js";
+import { isDateStr } from "../lib/dates.js";
 
 const MAX_PHOTOS = 4;
 
 const normalizeDateStr = (input) => {
-  if (typeof input === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.trim())) {
+  if (typeof input === "string" && isDateStr(input.trim())) {
     return input.trim();
   }
   const d = input ? new Date(input) : new Date();

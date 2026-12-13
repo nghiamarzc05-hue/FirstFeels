@@ -281,7 +281,7 @@ const findOnThisDays = (cards) => {
 
 export const getMyFeelings = async (req, res) => {
   try {
-    const topicFilter = (req.query.topic || "").trim();
+    const topicFilter = String(req.query?.topic || "").trim();
     let rawCards = [];
 
     if (isMongoConnected()) {

@@ -166,6 +166,10 @@ const oldFeelings = await call("GET", "/feelings", { token: A });
 const oldMoney = await call("GET", "/money", { token: A });
 const oldDiary = await call("GET", "/diary", { token: A });
 check("3 mục cũ vẫn trả 200", oldFeelings.status === 200 && oldMoney.status === 200 && oldDiary.status === 200);
+check(
+  "Cảm xúc: query topic dạng mảng không gây 500",
+  (await call("GET", "/feelings?topic=a&topic=b", { token: A })).status === 200
+);
 
 check(
   "Query sai bị từ chối 400 (không fallback im lặng)",

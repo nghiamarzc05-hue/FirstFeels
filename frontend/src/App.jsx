@@ -173,11 +173,15 @@ export default function App() {
 
   const handleSyncOffline = useCallback(async () => {
     if (!localStorage.getItem(TOKEN_KEY)) return;
-    const result = await syncOfflineQueue(api);
-    setOfflineCount(result.remaining);
-    if (result.synced > 0) {
-      showToast(`Đã đồng bộ ${result.synced} ghi chép offline lên máy chủ`);
-      fetchNotifications();
+    try {
+      const result = await syncOfflineQueue(api);
+      setOfflineCount(result.remaining);
+      if (result.synced > 0) {
+        showToast(`Đã đồng bộ ${result.synced} ghi chép offline lên máy chủ`);
+        fetchNotifications();
+      }
+    } catch (err) {
+      console.error("[ui] Đồng bộ offline thất bại:", err?.message || err);
     }
   }, [fetchNotifications, showToast]);
 

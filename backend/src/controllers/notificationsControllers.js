@@ -57,19 +57,26 @@ export const getMyNotifications = async (req, res) => {
   try {
     let stored = [];
     let userCards = [];
+    let storedUnread = 0;
 
     if (isMongoConnected()) {
-      [stored, userCards] = await Promise.all([
+      let unreadDocs = 0;
+      [stored, userCards, unreadDocs] = await Promise.all([
         Notification.find({ userId: req.userId })
           .sort({ createdAt: -1 })
           .limit(40)
           .lean(),
         FeelingCard.find({ userId: req.userId }).sort({ followUpDate: 1 }).lean(),
+        Notification.countDocuments({ userId: req.userId, read: false }),
       ]);
+      storedUnread = unreadDocs;
     } else {
       const store = getMemoryStore();
-      stored = (store.notifications || [])
-        .filter((n) => String(n.userId) === String(req.userId))
+      const mine = (store.notifications || []).filter(
+        (n) => String(n.userId) === String(req.userId)
+      );
+      storedUnread = mine.filter((n) => !n.read).length;
+      stored = mine
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
         .slice(0, 40);
       userCards = (store.feelingCards || []).filter(
@@ -110,8 +117,7 @@ export const getMyNotifications = async (req, res) => {
     }));
 
     const notifications = [...dueReminders, ...formattedStored];
-    const unreadCount =
-      dueReminders.length + formattedStored.filter((n) => !n.read).length;
+    const unreadCount = dueReminders.length + storedUnread;
 
     return res.status(200).json({ notifications, unreadCount });
   } catch (error) {

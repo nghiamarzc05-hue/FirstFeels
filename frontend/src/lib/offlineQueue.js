@@ -58,6 +58,16 @@ export async function syncOfflineQueue(api, userId = getCurrentUserId()) {
 
   const myRemaining = [];
   let synced = 0;
+  let dropped = 0;
+
+  const isPermanentFailure = (status) =>
+    typeof status === "number" &&
+    status >= 400 &&
+    status < 500 &&
+    status !== 401 &&
+    status !== 403 &&
+    status !== 408 &&
+    status !== 429;
 
   for (const item of myQueue) {
     try {
@@ -67,10 +77,24 @@ export async function syncOfflineQueue(api, userId = getCurrentUserId()) {
       } else if (item.kind === "diary") {
         await api.post("/diary", item.payload);
         synced += 1;
+      } else {
+        dropped += 1;
+        console.warn("[offline] Bỏ mục không xác định loại:", item.kind);
       }
     } catch (err) {
-      if (!err.response) {
+      const status = err?.response?.status;
+      if (isPermanentFailure(status)) {
+        dropped += 1;
+        console.warn(
+          `[offline] Bỏ mục ${item.kind} vì máy chủ từ chối (${status}):`,
+          err?.response?.data?.message || ""
+        );
+      } else {
         myRemaining.push(item);
+        console.warn(
+          `[offline] Giữ lại mục ${item.kind} để thử lại sau:`,
+          status || err?.message || "không có phản hồi"
+        );
       }
     }
   }
@@ -80,5 +104,5 @@ export async function syncOfflineQueue(api, userId = getCurrentUserId()) {
     JSON.stringify([...otherUsersQueue, ...myRemaining])
   );
   window.dispatchEvent(new Event("firstfeels-offline-changed"));
-  return { synced, remaining: myRemaining.length };
+  return { synced, remaining: myRemaining.length, dropped };
 }

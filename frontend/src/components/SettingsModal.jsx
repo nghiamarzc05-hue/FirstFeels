@@ -21,6 +21,7 @@ export function SettingsModal({
   );
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [draftCurrency, setDraftCurrency] = useState(currency);
   const [saving, setSaving] = useState(false);
 
   const handleToggleBrowserReminder = async () => {
@@ -63,12 +64,15 @@ export function SettingsModal({
         preferences: {
           language: lang,
           theme,
-          currency,
+          currency: draftCurrency,
           browserReminder,
         },
       });
       localStorage.setItem(USER_KEY, JSON.stringify(res.data.user));
       onUserUpdated(res.data.user);
+      if (draftCurrency !== currency && onChangeCurrency) {
+        onChangeCurrency(draftCurrency);
+      }
       setCurrentPassword("");
       setNewPassword("");
       showToast("Đã lưu cài đặt cá nhân");
@@ -144,8 +148,8 @@ export function SettingsModal({
               <label htmlFor="set-currency">{t(lang, "settingsCurrency")}</label>
               <select
                 id="set-currency"
-                value={currency}
-                onChange={(e) => onChangeCurrency(e.target.value)}
+                value={draftCurrency}
+                onChange={(e) => setDraftCurrency(e.target.value)}
               >
                 {Object.values(CURRENCIES).map((c) => (
                   <option key={c.code} value={c.code}>

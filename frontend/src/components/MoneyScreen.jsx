@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import api from "@/lib/axios";
 import { t } from "@/lib/i18n";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -25,12 +25,20 @@ export function MoneyScreen({
   const fmt = (val) => formatCurrency(val, currency);
 
   const handleCurrencySelect = async (nextCurrency) => {
+    const previousCurrency = currency;
     if (onChangeCurrency) onChangeCurrency(nextCurrency);
     try {
       await api.patch("/auth/me", { preferences: { currency: nextCurrency } });
-      showToast(`Đã chuyển đơn vị tiền tệ sang ${CURRENCIES[nextCurrency]?.label || nextCurrency}`);
-    } catch {
-      // Vẫn lưu ở localStorage nếu đang offline
+      showToast(
+        `Đã chuyển đơn vị tiền tệ sang ${CURRENCIES[nextCurrency]?.label || nextCurrency}`
+      );
+    } catch (err) {
+      if (onChangeCurrency) onChangeCurrency(previousCurrency);
+      console.error("[ui] Không lưu được đơn vị tiền tệ:", err?.message || err);
+      showToast(
+        err.response?.data?.message ||
+          "Chưa lưu được đơn vị tiền tệ, đã giữ đơn vị cũ"
+      );
     }
   };
   const today = new Date();
@@ -70,11 +78,16 @@ export function MoneyScreen({
   const [rcNote, setRcNote] = useState("");
   const [savingRc, setSavingRc] = useState(false);
 
+  const reqSeqRef = useRef(0);
+
   const fetchMoney = useCallback(async () => {
+    const seq = reqSeqRef.current + 1;
+    reqSeqRef.current = seq;
     setLoading(true);
     setLoadError("");
     try {
       const res = await api.get("/money", { params: { month } });
+      if (seq !== reqSeqRef.current) return;
       setSummary(
         res.data.summary || { totalIncome: 0, totalExpense: 0, balance: 0 }
       );
@@ -82,12 +95,13 @@ export function MoneyScreen({
       setRecurringCosts(res.data.recurringCosts || []);
       setTransactions(res.data.transactions || []);
     } catch (err) {
+      if (seq !== reqSeqRef.current) return;
       const msg =
         err.response?.data?.message || "Không tải được dữ liệu chi tiêu";
       setLoadError(msg);
       showToast(msg);
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) setLoading(false);
     }
   }, [month, showToast]);
 
@@ -706,3 +720,4 @@ export function MoneyScreen({
     </section>
   );
 }
+
