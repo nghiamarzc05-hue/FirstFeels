@@ -1213,77 +1213,81 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
             />
           </div>
 
-          <div className="field">
-            <label htmlFor="f-before">Trước đó mình tưởng nó sẽ…</label>
-            <textarea
-              id="f-before"
-              placeholder="Ghi lại tưởng tượng của mình trước khi trải qua — phần này sau này đọc lại mới quý."
-              value={imagined}
-              onChange={(e) => setImagined(e.target.value)}
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="f-after">
-              Thật ra cảm giác là…{" "}
-              <span className="opt">
-                (trải nghiệm thật ngay lần đầu khác tưởng tượng thế nào?)
-              </span>
-            </label>
-            <textarea
-              id="f-after"
-              placeholder="Thật tế lúc trải qua cảm giác ra sao?"
-              value={actualFeeling}
-              onChange={(e) => setActualFeeling(e.target.value)}
-            />
-          </div>
-
-          <div className="field scale-wrap">
-            <label htmlFor="f-strange">
-              Mức độ lạ{" "}
-              <span className="opt">— thang trượt quen thuộc ↔ lạ hoắc (%)</span>
-            </label>
-            <div className="scale-current">
-              <span className="scale-value">{strangeLabel(strangeLevel)}</span>
-            </div>
-            <input
-              type="range"
-              id="f-strange"
-              min="0"
-              max="100"
-              step="1"
-              value={strangeLevel}
-              onChange={(e) => setStrangeLevel(Number(e.target.value))}
-            />
-            <div className="scale-labels">
-              <span>0% · Quen thuộc</span>
-              <span>100% · Lạ hoắc</span>
-            </div>
-          </div>
-
-          <div className="field">
-            <label htmlFor="f-remind">Hẹn ngày viết phần Sau</label>
-            <select
-              id="f-remind"
-              value={remindPreset}
-              onChange={(e) => setRemindPreset(e.target.value)}
-            >
-              <option value="1w">1 tuần</option>
-              <option value="2w">2 tuần</option>
-              <option value="1m">1 tháng</option>
-              <option value="3m">3 tháng</option>
-              <option value="today">Hôm nay (đến hạn ngay)</option>
-              <option value="custom">Tự chọn ngày…</option>
-            </select>
-            {remindPreset === "custom" && (
-              <input
-                type="date"
-                aria-label="Chọn ngày hẹn viết phần Sau"
-                style={{ marginTop: 8 }}
-                value={customDate}
-                onChange={(e) => setCustomDate(e.target.value)}
+          <div className="composer-grid">
+            <div className="field">
+              <label htmlFor="f-before">Trước đó mình tưởng nó sẽ…</label>
+              <textarea
+                id="f-before"
+                placeholder="Ghi lại tưởng tượng của mình trước khi trải qua — phần này sau này đọc lại mới quý."
+                value={imagined}
+                onChange={(e) => setImagined(e.target.value)}
               />
-            )}
+            </div>
+
+            <div className="field">
+              <label htmlFor="f-after">
+                Thật ra cảm giác là…{" "}
+                <span className="opt">
+                  (trải nghiệm thật ngay lần đầu khác tưởng tượng thế nào?)
+                </span>
+              </label>
+              <textarea
+                id="f-after"
+                placeholder="Thật tế lúc trải qua cảm giác ra sao?"
+                value={actualFeeling}
+                onChange={(e) => setActualFeeling(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="composer-grid">
+            <div className="field scale-wrap">
+              <label htmlFor="f-strange">
+                Mức độ lạ{" "}
+                <span className="opt">— thang trượt quen thuộc ↔ lạ hoắc (%)</span>
+              </label>
+              <div className="scale-current">
+                <span className="scale-value">{strangeLabel(strangeLevel)}</span>
+              </div>
+              <input
+                type="range"
+                id="f-strange"
+                min="0"
+                max="100"
+                step="1"
+                value={strangeLevel}
+                onChange={(e) => setStrangeLevel(Number(e.target.value))}
+              />
+              <div className="scale-labels">
+                <span>0% · Quen thuộc</span>
+                <span>100% · Lạ hoắc</span>
+              </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor="f-remind">Hẹn ngày viết phần Sau</label>
+              <select
+                id="f-remind"
+                value={remindPreset}
+                onChange={(e) => setRemindPreset(e.target.value)}
+              >
+                <option value="1w">1 tuần</option>
+                <option value="2w">2 tuần</option>
+                <option value="1m">1 tháng</option>
+                <option value="3m">3 tháng</option>
+                <option value="today">Hôm nay (đến hạn ngay)</option>
+                <option value="custom">Tự chọn ngày…</option>
+              </select>
+              {remindPreset === "custom" && (
+                <input
+                  type="date"
+                  aria-label="Chọn ngày hẹn viết phần Sau"
+                  style={{ marginTop: 8 }}
+                  value={customDate}
+                  onChange={(e) => setCustomDate(e.target.value)}
+                />
+              )}
+            </div>
           </div>
 
           <div className="field" style={{ marginTop: 10 }}>

@@ -82,9 +82,9 @@ export function SettingsModal({
 
   return (
     <section
-      className="card"
+      className="card settings-modal"
       aria-label={t(lang, "settingsTitle")}
-      style={{ marginTop: 12, border: "1.5px solid var(--teal)" }}
+      style={{ marginTop: 12 }}
     >
       <div
         style={{
@@ -103,6 +103,7 @@ export function SettingsModal({
       </div>
 
       <form onSubmit={handleSave} noValidate>
+        <div className="settings-group-title">Hồ sơ &amp; hiển thị</div>
         <div className="field">
           <label htmlFor="set-name">{t(lang, "displayNameLabel")}</label>
           <input
@@ -156,6 +157,7 @@ export function SettingsModal({
           )}
         </div>
 
+        <div className="settings-group-title">Thông báo &amp; Riêng tư</div>
         <div className="switch-row" style={{ marginBottom: 12 }}>
           <div className="txt">
             <strong>PWA / Web Push</strong>
@@ -190,13 +192,8 @@ export function SettingsModal({
           </div>
         </div>
 
-        <div
-          style={{
-            paddingTop: 10,
-            borderTop: "1px solid var(--line)",
-            marginBottom: 12,
-          }}
-        >
+        <div className="settings-section-divider">
+          <div className="settings-group-title">Bảo mật</div>
           <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
             Đổi mật khẩu (để trống nếu giữ nguyên)
           </div>

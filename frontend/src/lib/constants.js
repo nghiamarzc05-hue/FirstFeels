@@ -29,7 +29,7 @@ export const CATEGORY_COLORS = {
   "Ăn uống": "var(--accent)",
   "Học tập": "var(--teal)",
   "Đi lại": "var(--amber)",
-  "Nhà ở": "#7c5cbf",
+  "Nhà ở": "#9c7ec4",
   "Giải trí": "var(--rose)",
   "Khác": "var(--ink-3)",
 };

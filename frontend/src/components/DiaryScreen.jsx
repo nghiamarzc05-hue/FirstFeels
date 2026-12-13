@@ -247,7 +247,7 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
       </div>
 
       <section
-        className="card"
+        className="card diary-composer-card"
         aria-label="Viết hoặc sửa bài nhật kí"
         style={{ marginTop: 14 }}
       >
