@@ -4,6 +4,7 @@
 
 - **Live:** https://firstfeels.vercel.app
 - **Phong cách:** Nền kem ấm, thẻ bo tròn mềm, tiêu đề serif (`Lora`), điểm nhấn đất nung, giọng văn chậm rãi và **riêng tư mặc định**.
+- **Hành trình phát triển:** FirstFeels được ươm mầm và phát triển trên nền tảng kiến trúc MERN đa người dùng của dự án [TodoXM-app](https://github.com/nghiamarzc05-hue/TodoXM-app) — dự án đầu tay tự học qua YouTube ([MTikCode — Fullstack MERN](https://www.youtube.com/watch?v=L3a9c8M55Fo)), từ bài thực hành quản lý công việc vươn mình thành một cuốn sổ "sống chậm" giữ trọn những cảm giác lần đầu.
 
 ---
 
