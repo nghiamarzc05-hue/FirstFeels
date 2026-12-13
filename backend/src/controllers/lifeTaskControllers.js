@@ -13,6 +13,9 @@ import {
   nowFromReq,
   tzFromReq,
   overdueMs,
+  badDateParam,
+  badNowParam,
+  badTzParam,
   startOfWeek,
   weekDays,
 } from "../lib/dates.js";
@@ -52,6 +55,14 @@ const inFilter = (task, filter, today, weekStart, weekEnd) => {
 
 export const getMyTasks = async (req, res) => {
   try {
+    if (req.query?.filter !== undefined && oneOf(req.query.filter, FILTERS) === null) {
+      return res
+        .status(400)
+        .json({ message: "Tham số filter chỉ nhận today, week hoặc all." });
+    }
+    const queryError = badDateParam(req) || badNowParam(req) || badTzParam(req);
+    if (queryError) return res.status(400).json({ message: queryError });
+
     const filter = oneOf(req.query?.filter, FILTERS) || "today";
     const today = todayFromReq(req);
     const nowMs = nowFromReq(req);

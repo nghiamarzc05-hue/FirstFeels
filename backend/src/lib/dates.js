@@ -73,6 +73,29 @@ export const toClientMs = (dateTimeStr, tzMinutes = 0) => {
   return base - Number(tzMinutes) * 60000;
 };
 
+export const badDateParam = (req) => {
+  const raw = String(req.query?.date ?? "").trim();
+  return raw && !isDateStr(raw) ? "Tham số date không đúng định dạng YYYY-MM-DD." : null;
+};
+
+export const badNowParam = (req) => {
+  const raw = String(req.query?.now ?? "").trim();
+  if (!raw) return null;
+  return Number.isNaN(new Date(raw).getTime())
+    ? "Tham số now không đúng định dạng ngày giờ."
+    : null;
+};
+
+export const badTzParam = (req) => {
+  const raw = String(req.query?.tz ?? "").trim();
+  if (!raw) return null;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || Math.abs(value) > 900) {
+    return "Tham số tz phải là số phút lệch múi giờ trong khoảng -900..900.";
+  }
+  return null;
+};
+
 export const overdueMs = (task, nowMs = Date.now(), tz = null) => {
   if (!task?.dueAt) return Number.POSITIVE_INFINITY;
   const dueMs =

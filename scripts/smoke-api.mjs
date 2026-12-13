@@ -154,6 +154,21 @@ const oldMoney = await call("GET", "/money", { token: A });
 const oldDiary = await call("GET", "/diary", { token: A });
 check("3 mục cũ vẫn trả 200", oldFeelings.status === 200 && oldMoney.status === 200 && oldDiary.status === 200);
 
+check(
+  "Query sai bị từ chối 400 (không fallback im lặng)",
+  (await call("GET", "/life/health?date=abc", { token: A })).status === 400 &&
+    (await call("GET", "/life/meals?date=2026-13-01", { token: A })).status === 400 &&
+    (await call("GET", "/life/tasks?filter=sai", { token: A })).status === 400 &&
+    (await call("GET", "/life/tasks?tz=9999", { token: A })).status === 400 &&
+    (await call("GET", "/dashboard?month=2026-13", { token: A })).status === 400
+);
+check(
+  "Query hợp lệ vẫn chạy",
+  (await call("GET", `/life/health?date=${dstr}`, { token: A })).status === 200 &&
+    (await call("GET", `/life/tasks?filter=week&date=${dstr}&now=${dstr}T09:00&tz=540`, { token: A })).status === 200 &&
+    (await call("GET", `/dashboard?date=${dstr}&month=${month}`, { token: A })).status === 200
+);
+
 const failed = results.filter((r) => !r.ok);
 console.log(`\nTỔNG: ${results.length - failed.length}/${results.length} PASS`);
 server.close();

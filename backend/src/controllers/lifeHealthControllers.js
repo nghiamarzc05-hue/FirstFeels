@@ -1,4 +1,4 @@
-﻿import Workout from "../models/Workout.js";
+import Workout from "../models/Workout.js";
 import SleepLog from "../models/SleepLog.js";
 import WeightLog from "../models/WeightLog.js";
 import {
@@ -11,6 +11,7 @@ import {
 import {
   isDateStr,
   toDateStr,
+  badDateParam,
   startOfWeek,
   weekDays,
   WEEKDAY_LABELS,
@@ -174,8 +175,10 @@ const weightCrud = makeCrud({
 
 export const getHealthOverview = async (req, res) => {
   try {
+    const dateError = badDateParam(req);
+    if (dateError) return res.status(400).json({ message: dateError });
     const today = String(req.query?.date || "").trim();
-    const base = isDateStr(today) ? today : toDateStr();
+    const base = today || toDateStr();
     const weekStart = startOfWeek(base);
     const days = weekDays(weekStart);
     const weekEnd = days[6];

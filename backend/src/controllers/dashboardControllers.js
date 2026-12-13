@@ -14,11 +14,14 @@ import {
   nowFromReq,
   tzFromReq,
   overdueMs,
+  badDateParam,
+  badNowParam,
+  badTzParam,
   startOfWeek,
   weekDays,
   WEEKDAY_LABELS,
 } from "../lib/dates.js";
-import { isMonthStr, round1 } from "../lib/validators.js";
+import { isMonthStr, badMonthParam, round1 } from "../lib/validators.js";
 
 const isOverdue = (task, nowMs = Date.now(), tz = null) =>
   Boolean(task.dueAt) && overdueMs(task, nowMs, tz) < 0;
@@ -51,6 +54,10 @@ const latestFeeling = async (userId) => {
 
 export const getDashboard = async (req, res) => {
   try {
+    const queryError =
+      badDateParam(req) || badMonthParam(req) || badNowParam(req) || badTzParam(req);
+    if (queryError) return res.status(400).json({ message: queryError });
+
     const rawDate = String(req.query?.date || "").trim();
     const date = isDateStr(rawDate) ? rawDate : toDateStr();
     const nowMs = nowFromReq(req);

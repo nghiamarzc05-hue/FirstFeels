@@ -7,7 +7,7 @@ import {
   getSettings,
 } from "../lib/lifeStore.js";
 import { FOOD_CATALOG, suggestForProtein } from "../lib/foodCatalog.js";
-import { isDateStr, toDateStr } from "../lib/dates.js";
+import { isDateStr, toDateStr, badDateParam } from "../lib/dates.js";
 import { text, oneOf, num, int, has, round1 } from "../lib/validators.js";
 
 const MEAL_TYPES = ["sang", "trua", "toi", "phu"];
@@ -24,8 +24,10 @@ const formatMeal = (meal) => ({
 
 export const getDayMeals = async (req, res) => {
   try {
+    const dateError = badDateParam(req);
+    if (dateError) return res.status(400).json({ message: dateError });
     const raw = String(req.query?.date || "").trim();
-    const date = isDateStr(raw) ? raw : toDateStr();
+    const date = raw || toDateStr();
     const [rows, settings] = await Promise.all([
       listDocs(MealLog, "meals", req.userId),
       getSettings(req.userId),

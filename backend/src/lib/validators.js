@@ -29,6 +29,11 @@ export const oneOf = (value, list) =>
 export const isMonthStr = (value) =>
   typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value.trim());
 
+export const badMonthParam = (req) => {
+  const raw = String(req.query?.month ?? "").trim();
+  return raw && !isMonthStr(raw) ? "Tham số month không đúng định dạng YYYY-MM." : null;
+};
+
 export const has = (body, key) =>
   Object.prototype.hasOwnProperty.call(body || {}, key);
 
