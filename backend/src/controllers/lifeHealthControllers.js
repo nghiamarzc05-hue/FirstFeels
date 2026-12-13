@@ -295,4 +295,3 @@ export const createQuickWorkout = async (req, res) => {
       .json({ message: "Lỗi hệ thống khi ghi nhanh buổi tập." });
   }
 };
-

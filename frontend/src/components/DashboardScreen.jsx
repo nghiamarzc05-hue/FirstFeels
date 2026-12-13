@@ -224,4 +224,3 @@ export function DashboardScreen({ user, showToast, onNavigate, currency = "JPY" 
     </section>
   );
 }
-

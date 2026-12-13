@@ -173,5 +173,3 @@ const failed = results.filter((r) => !r.ok);
 console.log(`\nTỔNG: ${results.length - failed.length}/${results.length} PASS`);
 server.close();
 process.exit(failed.length ? 1 : 0);
-
-

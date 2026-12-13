@@ -276,4 +276,3 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
     </main>
   );
 }
-

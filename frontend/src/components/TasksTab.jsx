@@ -421,4 +421,3 @@ export function TasksTab({ showToast, onTasksChanged }) {
     </div>
   );
 }
-
