@@ -87,6 +87,35 @@ export default function App() {
     }
   }, [theme]);
 
+  const handleChangeTheme = useCallback((nextTheme) => {
+    setTheme(nextTheme);
+    if (nextTheme === "system") {
+      delete document.documentElement.dataset.theme;
+    } else {
+      document.documentElement.dataset.theme = nextTheme;
+    }
+    try {
+      localStorage.setItem("firstfeels-theme", nextTheme);
+      const savedUserRaw = localStorage.getItem(USER_KEY);
+      if (savedUserRaw) {
+        const parsed = JSON.parse(savedUserRaw);
+        const updated = {
+          ...parsed,
+          preferences: { ...(parsed.preferences || {}), theme: nextTheme },
+        };
+        localStorage.setItem(USER_KEY, JSON.stringify(updated));
+        setUser(updated);
+      }
+    } catch {
+      // Bỏ qua
+    }
+    if (localStorage.getItem(TOKEN_KEY)) {
+      api.patch("/auth/me", { preferences: { theme: nextTheme } }).catch(() => {
+        // Bỏ qua nếu đang offline
+      });
+    }
+  }, []);
+
   const handleChangeLang = (nextLang) => {
     setLang(nextLang);
     try {
@@ -259,7 +288,7 @@ export default function App() {
             theme={theme}
             currency={currency}
             onChangeLang={handleChangeLang}
-            onChangeTheme={setTheme}
+            onChangeTheme={handleChangeTheme}
             onChangeCurrency={handleChangeCurrency}
             onUserUpdated={(updatedUser) => setUser(updatedUser)}
             onClose={() => setSettingsOpen(false)}

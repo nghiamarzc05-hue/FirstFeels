@@ -4,8 +4,10 @@ import { TOPICS, FIRST_SUGGESTIONS } from "@/lib/constants";
 import { t } from "@/lib/i18n";
 import { enqueueOfflineItem } from "@/lib/offlineQueue";
 import { MemoryBookModal } from "@/components/MemoryBookModal";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
   compressImageFile,
+  formatDateDDMMYYYY,
   formatDayMonth,
   formatShortDate,
   formatVietnameseToday,
@@ -247,8 +249,61 @@ function AlbumCard({ card, onRefresh, showToast }) {
   const [shareTopic, setShareTopic] = useState(card.topic || TOPICS[0]);
   const [editingActual, setEditingActual] = useState(false);
   const [actualDraft, setActualDraft] = useState(card.actualFeeling || "");
+  const [editingCard, setEditingCard] = useState(false);
+  const [editTitle, setEditTitle] = useState(card.title);
+  const [editImagined, setEditImagined] = useState(card.imagined);
+  const [editActual, setEditActual] = useState(card.actualFeeling || "");
+  const [editStrange, setEditStrange] = useState(card.strangeLevel);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmEarlySauOpen, setConfirmEarlySauOpen] = useState(false);
 
   const hasAfter = Boolean(card.afterFeeling && card.afterFeeling.trim());
+
+  const openEditCard = () => {
+    setEditTitle(card.title);
+    setEditImagined(card.imagined);
+    setEditActual(card.actualFeeling || "");
+    setEditStrange(card.strangeLevel);
+    setEditingActual(false);
+    setSauOpen(false);
+    setEditingCard(true);
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    const nextTitle = editTitle.trim();
+    const nextImagined = editImagined.trim();
+    if (!nextTitle || !nextImagined) {
+      showToast("Tiêu đề và phần “Trước đó mình tưởng…” không được để trống");
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await api.patch(`/feelings/${card._id}`, {
+        title: nextTitle,
+        imagined: nextImagined,
+        actualFeeling: editActual.trim(),
+        strangeLevel: Number(editStrange),
+      });
+      setEditingCard(false);
+      showToast("Đã cập nhật thẻ cảm xúc");
+      onRefresh();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không cập nhật được thẻ");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleOpenSau = () => {
+    if (card.isDue) {
+      setSauOpen(true);
+    } else {
+      setConfirmEarlySauOpen(true);
+    }
+  };
 
   const handleSaveSau = async () => {
     if (!afterText.trim()) {
@@ -306,14 +361,17 @@ function AlbumCard({ card, onRefresh, showToast }) {
     }
   };
 
-  const handleDelete = async () => {
-    if (!window.confirm("Bạn muốn xoá thẻ cảm xúc này khỏi Album?")) return;
+  const handleConfirmDelete = async () => {
+    setDeleting(true);
     try {
       await api.delete(`/feelings/${card._id}`);
+      setConfirmDeleteOpen(false);
       showToast("Đã xoá thẻ khỏi Album");
       onRefresh();
     } catch (err) {
       showToast(err.response?.data?.message || "Không xoá được thẻ");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -362,6 +420,77 @@ function AlbumCard({ card, onRefresh, showToast }) {
         ) : null}
       </div>
 
+      {editingCard ? (
+        <form className="edit-card-form" onSubmit={handleSaveEdit} noValidate>
+          <div className="field">
+            <label htmlFor={`edit-title-${card._id}`}>Việc gì lần đầu?</label>
+            <input
+              id={`edit-title-${card._id}`}
+              type="text"
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              disabled={savingEdit}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor={`edit-before-${card._id}`}>
+              Trước đó mình tưởng nó sẽ…
+            </label>
+            <textarea
+              id={`edit-before-${card._id}`}
+              value={editImagined}
+              onChange={(e) => setEditImagined(e.target.value)}
+              disabled={savingEdit}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor={`edit-actual-${card._id}`}>
+              Thật ra cảm giác là… <span className="opt">(tuỳ chọn)</span>
+            </label>
+            <textarea
+              id={`edit-actual-${card._id}`}
+              value={editActual}
+              onChange={(e) => setEditActual(e.target.value)}
+              disabled={savingEdit}
+            />
+          </div>
+          <div className="field scale-wrap">
+            <label htmlFor={`edit-strange-${card._id}`}>
+              Mức độ lạ lúc đó (%)
+            </label>
+            <div className="scale-current">
+              <span className="scale-value">{strangeLabel(editStrange)}</span>
+            </div>
+            <input
+              id={`edit-strange-${card._id}`}
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value={editStrange}
+              onChange={(e) => setEditStrange(Number(e.target.value))}
+              disabled={savingEdit}
+            />
+            <div className="scale-labels">
+              <span>0% · Quen thuộc</span>
+              <span>100% · Lạ hoắc</span>
+            </div>
+          </div>
+          <div className="confirm-actions">
+            <button
+              type="button"
+              className="btn-subtle"
+              onClick={() => setEditingCard(false)}
+              disabled={savingEdit}
+            >
+              Huỷ
+            </button>
+            <button type="submit" className="btn" disabled={savingEdit}>
+              {savingEdit ? "Đang lưu…" : "Lưu thay đổi"}
+            </button>
+          </div>
+        </form>
+      ) : (
       <div className="pair-cols">
         <div className="pair-col before">
           <div className="when">
@@ -473,12 +602,10 @@ function AlbumCard({ card, onRefresh, showToast }) {
                   onChange={(e) => setAfterText(e.target.value)}
                 />
                 <div className="scale-wrap" style={{ marginTop: 8 }}>
-                  <div className="scale-labels">
-                    <span>0% · Quen thuộc</span>
+                  <div className="scale-current">
                     <span className="scale-value">
                       Độ lạ hiện tại: {afterStrange}%
                     </span>
-                    <span>100% · Lạ hoắc</span>
                   </div>
                   <input
                     type="range"
@@ -489,6 +616,10 @@ function AlbumCard({ card, onRefresh, showToast }) {
                     onChange={(e) => setAfterStrange(Number(e.target.value))}
                     aria-label="Mức độ lạ hiện tại (%)"
                   />
+                  <div className="scale-labels">
+                    <span>0% · Quen thuộc</span>
+                    <span>100% · Lạ hoắc</span>
+                  </div>
                 </div>
                 <div className="row">
                   <button
@@ -512,6 +643,7 @@ function AlbumCard({ card, onRefresh, showToast }) {
           </div>
         )}
       </div>
+      )}
 
       {card.photos && card.photos.length > 0 && (
         <div className="diary-photos" style={{ marginTop: 12 }}>
@@ -600,13 +732,22 @@ function AlbumCard({ card, onRefresh, showToast }) {
 
       <div className="pair-actions">
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {!hasAfter && !sauOpen && (
+          {!hasAfter && !sauOpen && !editingCard && (
             <button
               type="button"
               className={card.isDue ? "btn-ghost" : "btn-subtle"}
-              onClick={() => setSauOpen(true)}
+              onClick={handleOpenSau}
             >
               {card.isDue ? "Viết phần Sau ngay" : "Viết phần Sau"}
+            </button>
+          )}
+          {!editingCard && (
+            <button
+              type="button"
+              className="btn-subtle"
+              onClick={openEditCard}
+            >
+              Sửa
             </button>
           )}
           <button
@@ -622,10 +763,42 @@ function AlbumCard({ card, onRefresh, showToast }) {
           </button>
         </div>
 
-        <button type="button" className="icon-del-btn" onClick={handleDelete}>
+        <button
+          type="button"
+          className="icon-del-btn"
+          onClick={() => setConfirmDeleteOpen(true)}
+        >
           Xoá
         </button>
       </div>
+
+      <ConfirmDialog
+        open={confirmEarlySauOpen}
+        title="Viết phần Sau trước ngày hẹn?"
+        message={`Chưa tới ngày hẹn (${formatDateDDMMYYYY(
+          card.followUpDate
+        )}), vẫn viết bây giờ?`}
+        confirmLabel="Vẫn viết bây giờ"
+        cancelLabel="Huỷ"
+        danger={false}
+        onConfirm={() => {
+          setConfirmEarlySauOpen(false);
+          setSauOpen(true);
+        }}
+        onCancel={() => setConfirmEarlySauOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title="Xoá thẻ cảm xúc?"
+        message={`Bạn có chắc muốn xoá thẻ “${card.title}” khỏi Album? Hành động này không thể hoàn tác.`}
+        confirmLabel="Xoá thẻ"
+        cancelLabel="Huỷ"
+        danger
+        busy={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </article>
   );
 }
@@ -647,6 +820,7 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
   const [newCircleName, setNewCircleName] = useState("");
   const [newCircleEmails, setNewCircleEmails] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [albumFilter, setAlbumFilter] = useState("Tất cả");
   const [albumSearch, setAlbumSearch] = useState("");
 
@@ -670,6 +844,7 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
   const titleInputRef = useRef(null);
 
   const fetchFeelings = useCallback(async () => {
+    setLoadError("");
     try {
       const [feelRes, circleRes] = await Promise.all([
         api.get("/feelings"),
@@ -690,9 +865,10 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
       );
       setCircles(circleRes.data.circles || []);
     } catch (err) {
-      showToast(
-        err.response?.data?.message || "Không tải được danh sách thẻ cảm xúc"
-      );
+      const msg =
+        err.response?.data?.message || "Không tải được danh sách thẻ cảm xúc";
+      setLoadError(msg);
+      showToast(msg);
     } finally {
       setLoading(false);
     }
@@ -897,7 +1073,9 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
               <path d="M12 7v5l3 3" />
             </svg>
             Ngày này các năm trước ·{" "}
-            {onThisDays.length > 0
+            {loading
+              ? "…"
+              : onThisDays.length > 0
               ? `${onThisDays.length} kỉ niệm`
               : oneYearAgoStr}
           </span>
@@ -936,7 +1114,11 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
             </button>
           </div>
         </div>
-        {onThisDays.length > 0 ? (
+        {loading ? (
+          <p className="meta" style={{ marginTop: 8 }} role="status">
+            Đang tải kỉ niệm…
+          </p>
+        ) : onThisDays.length > 0 ? (
           <div style={{ display: "grid", gap: 12, marginTop: 8 }}>
             {onThisDays.map((item) => (
               <div key={item._id}>
@@ -1061,6 +1243,9 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
               Mức độ lạ{" "}
               <span className="opt">— thang trượt quen thuộc ↔ lạ hoắc (%)</span>
             </label>
+            <div className="scale-current">
+              <span className="scale-value">{strangeLabel(strangeLevel)}</span>
+            </div>
             <input
               type="range"
               id="f-strange"
@@ -1072,7 +1257,6 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
             />
             <div className="scale-labels">
               <span>0% · Quen thuộc</span>
-              <span className="scale-value">{strangeLabel(strangeLevel)}</span>
               <span>100% · Lạ hoắc</span>
             </div>
           </div>
@@ -1341,15 +1525,25 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
         <h2>{t(lang, "curveTitle")}</h2>
         <span className="hint">{t(lang, "curve4w")}</span>
       </div>
-      <EmotionCurveChart curve={curve} lang={lang} />
+      {loading ? (
+        <section
+          className="card empty-state loading-skeleton"
+          role="status"
+          aria-busy="true"
+        >
+          Đang tải đường cong cảm xúc…
+        </section>
+      ) : (
+        <EmotionCurveChart curve={curve} lang={lang} />
+      )}
 
       {/* Album Trước / Sau */}
       <div className="section-title">
         <h2>{t(lang, "albumTitle")}</h2>
-        <span className="hint">{cards.length}</span>
+        <span className="hint">{loading ? "…" : cards.length}</span>
       </div>
 
-      {cards.length > 0 && (
+      {!loading && cards.length > 0 && (
         <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
           <input
             type="text"
@@ -1383,7 +1577,27 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
       )}
 
       {loading ? (
-        <div className="card empty-state">Đang tải Album của bạn…</div>
+        <div
+          className="card empty-state loading-skeleton"
+          role="status"
+          aria-busy="true"
+        >
+          Đang tải Album của bạn…
+        </div>
+      ) : loadError && cards.length === 0 ? (
+        <div className="card empty-state">
+          <p style={{ margin: "0 0 10px" }}>{loadError}</p>
+          <button
+            type="button"
+            className="btn-subtle"
+            onClick={() => {
+              setLoading(true);
+              fetchFeelings();
+            }}
+          >
+            Thử tải lại
+          </button>
+        </div>
       ) : filteredCards.length === 0 ? (
         <div className="card empty-state">
           {cards.length === 0

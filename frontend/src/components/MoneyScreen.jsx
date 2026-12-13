@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/axios";
 import { t } from "@/lib/i18n";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
   CATEGORY_COLORS,
   CURRENCIES,
@@ -47,6 +48,9 @@ export function MoneyScreen({
   const [recurringCosts, setRecurringCosts] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deletingItem, setDeletingItem] = useState(false);
 
   // Add transaction form
   const [txNote, setTxNote] = useState("");
@@ -67,6 +71,8 @@ export function MoneyScreen({
   const [savingRc, setSavingRc] = useState(false);
 
   const fetchMoney = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
     try {
       const res = await api.get("/money", { params: { month } });
       setSummary(
@@ -76,9 +82,10 @@ export function MoneyScreen({
       setRecurringCosts(res.data.recurringCosts || []);
       setTransactions(res.data.transactions || []);
     } catch (err) {
-      showToast(
-        err.response?.data?.message || "Không tải được dữ liệu chi tiêu"
-      );
+      const msg =
+        err.response?.data?.message || "Không tải được dữ liệu chi tiêu";
+      setLoadError(msg);
+      showToast(msg);
     } finally {
       setLoading(false);
     }
@@ -134,13 +141,28 @@ export function MoneyScreen({
     }
   };
 
-  const handleDeleteTransaction = async (id) => {
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete) return;
+    setDeletingItem(true);
     try {
-      await api.delete(`/money/transactions/${id}`);
-      showToast("Đã xoá giao dịch");
+      if (pendingDelete.kind === "rc") {
+        await api.delete(`/money/recurring/${pendingDelete.id}`);
+        showToast("Đã xoá khoản cố định");
+      } else {
+        await api.delete(`/money/transactions/${pendingDelete.id}`);
+        showToast("Đã xoá giao dịch");
+      }
+      setPendingDelete(null);
       fetchMoney();
     } catch (err) {
-      showToast(err.response?.data?.message || "Không xoá được giao dịch");
+      showToast(
+        err.response?.data?.message ||
+          (pendingDelete.kind === "rc"
+            ? "Không xoá được khoản cố định"
+            : "Không xoá được giao dịch")
+      );
+    } finally {
+      setDeletingItem(false);
     }
   };
 
@@ -172,16 +194,6 @@ export function MoneyScreen({
       showToast(err.response?.data?.message || "Không lưu được khoản cố định");
     } finally {
       setSavingRc(false);
-    }
-  };
-
-  const handleDeleteRecurring = async (id) => {
-    try {
-      await api.delete(`/money/recurring/${id}`);
-      showToast("Đã xoá khoản cố định");
-      fetchMoney();
-    } catch (err) {
-      showToast(err.response?.data?.message || "Không xoá được khoản cố định");
     }
   };
 
@@ -279,18 +291,18 @@ export function MoneyScreen({
       </div>
 
       {/* Tổng kết tháng */}
-      <div className="money-summary">
+      <div className="money-summary" aria-busy={loading ? "true" : "false"}>
         <div className="money-box">
           <div className="k">
             {t(lang, "moneyIncome")} {monthNum}
           </div>
-          <div className="v in">{fmt(summary.totalIncome)}</div>
+          <div className="v in">{loading ? "…" : fmt(summary.totalIncome)}</div>
         </div>
         <div className="money-box">
           <div className="k">
             {t(lang, "moneyExpense")} {monthNum}
           </div>
-          <div className="v out">{fmt(summary.totalExpense)}</div>
+          <div className="v out">{loading ? "…" : fmt(summary.totalExpense)}</div>
         </div>
         <div className="money-box">
           <div className="k">{t(lang, "moneyBalance")}</div>
@@ -298,10 +310,14 @@ export function MoneyScreen({
             className="v"
             style={{
               color:
-                summary.balance < 0 ? "var(--accent-ink)" : "var(--ink)",
+                !loading && summary.balance < 0
+                  ? "var(--accent-ink)"
+                  : "var(--ink)",
             }}
           >
-            {summary.balance < 0
+            {loading
+              ? "…"
+              : summary.balance < 0
               ? `−${fmt(Math.abs(summary.balance))}`
               : fmt(summary.balance)}
           </div>
@@ -311,12 +327,18 @@ export function MoneyScreen({
       <div
         className="budget-bar"
         role="img"
-        aria-label={`Đã chi khoảng ${spentPct}% tổng thu tháng này`}
+        aria-label={
+          loading
+            ? "Đang tải tiến độ chi tiêu"
+            : `Đã chi khoảng ${spentPct}% tổng thu tháng này`
+        }
       >
-        <div className="fill" style={{ width: `${spentPct}%` }} />
+        <div className="fill" style={{ width: `${loading ? 0 : spentPct}%` }} />
       </div>
       <p className="meta" style={{ marginTop: 6 }}>
-        {summary.totalIncome > 0
+        {loading
+          ? "Đang tải tổng kết chi tiêu…"
+          : summary.totalIncome > 0
           ? `Đã chi ${spentPct}% tổng thu${
               isCurrentMonth
                 ? ` — còn ${daysLeft} ngày nữa mới hết tháng, giữ nhịp này nhé.`
@@ -474,7 +496,11 @@ export function MoneyScreen({
           </form>
         )}
 
-        {recurringCosts.length === 0 ? (
+        {loading ? (
+          <div className="empty-state loading-skeleton" role="status" aria-busy="true">
+            Đang tải khoản cố định…
+          </div>
+        ) : recurringCosts.length === 0 ? (
           <div className="empty-state">
             Chưa khai báo khoản cố định nào (tiền nhà, điện thoại…). Khai báo 1
             lần để tự tính vào tổng kết mỗi tháng.
@@ -500,7 +526,16 @@ export function MoneyScreen({
                 <button
                   type="button"
                   className="icon-del-btn"
-                  onClick={() => handleDeleteRecurring(rc._id)}
+                  onClick={() =>
+                    setPendingDelete({
+                      kind: "rc",
+                      id: rc._id,
+                      label: rc.name,
+                      amountText: `${rc.type === "thu" ? "+" : ""}${fmt(
+                        rc.amount
+                      )}`,
+                    })
+                  }
                   aria-label={`Xoá ${rc.name}`}
                 >
                   Xoá
@@ -589,10 +624,25 @@ export function MoneyScreen({
       {/* Giao dịch gần đây */}
       <div className="section-title">
         <h2>{t(lang, "moneyRecent")}</h2>
-        <span className="hint">{transactions.length}</span>
+        <span className="hint">{loading ? "…" : transactions.length}</span>
       </div>
       <section className="card" aria-label="Danh sách giao dịch gần đây">
-        {transactions.length === 0 ? (
+        {loading ? (
+          <div
+            className="empty-state loading-skeleton"
+            role="status"
+            aria-busy="true"
+          >
+            Đang tải giao dịch…
+          </div>
+        ) : loadError && transactions.length === 0 ? (
+          <div className="empty-state">
+            <p style={{ margin: "0 0 10px" }}>{loadError}</p>
+            <button type="button" className="btn-subtle" onClick={fetchMoney}>
+              Thử tải lại
+            </button>
+          </div>
+        ) : transactions.length === 0 ? (
           <div className="empty-state">
             Chưa có giao dịch phát sinh nào trong tháng {monthNum}/{yearNum}.
           </div>
@@ -614,7 +664,16 @@ export function MoneyScreen({
                 <button
                   type="button"
                   className="icon-del-btn"
-                  onClick={() => handleDeleteTransaction(tx._id)}
+                  onClick={() =>
+                    setPendingDelete({
+                      kind: "tx",
+                      id: tx._id,
+                      label: tx.note,
+                      amountText: `${tx.type === "thu" ? "+" : "−"}${fmt(
+                        tx.amount
+                      )}`,
+                    })
+                  }
                   aria-label={`Xoá ${tx.note}`}
                 >
                   Xoá
@@ -624,6 +683,26 @@ export function MoneyScreen({
           ))
         )}
       </section>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title={
+          pendingDelete?.kind === "rc"
+            ? "Xoá khoản cố định?"
+            : "Xoá giao dịch chi tiêu?"
+        }
+        message={
+          pendingDelete
+            ? `Bạn có chắc muốn xoá “${pendingDelete.label}” (${pendingDelete.amountText})?`
+            : ""
+        }
+        confirmLabel="Xoá"
+        cancelLabel="Huỷ"
+        danger
+        busy={deletingItem}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </section>
   );
 }

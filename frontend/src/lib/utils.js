@@ -50,6 +50,15 @@ export function formatShortDate(dateInput) {
   return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
 }
 
+export function formatDateDDMMYYYY(dateInput) {
+  if (!dateInput) return "";
+  const d = parseDateValue(dateInput);
+  if (Number.isNaN(d.getTime())) return String(dateInput);
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  return `${dd}/${mm}/${d.getFullYear()}`;
+}
+
 export function formatDayMonth(dateInput) {
   if (!dateInput) return "";
   const d = parseDateValue(dateInput);

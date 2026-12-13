@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import api from "@/lib/axios";
 import { t } from "@/lib/i18n";
 import { enqueueOfflineItem } from "@/lib/offlineQueue";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
   compressImageFile,
   formatShortDate,
@@ -11,6 +12,7 @@ import {
 export function DiaryScreen({ showToast, lang = "vi" }) {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [monthFilter, setMonthFilter] = useState("");
 
@@ -22,15 +24,21 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
   const [photoUrlInput, setPhotoUrlInput] = useState("");
   const [showUrlBox, setShowUrlBox] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pendingDeleteEntry, setPendingDeleteEntry] = useState(null);
+  const [deletingEntry, setDeletingEntry] = useState(false);
 
   const fileInputRef = useRef(null);
+  const hasAutoLoadedRef = useRef(false);
 
   const fetchDiary = useCallback(async () => {
+    setLoadError("");
     try {
       const res = await api.get("/diary");
       setEntries(res.data.entries || []);
     } catch (err) {
-      showToast(err.response?.data?.message || "Không tải được nhật kí");
+      const msg = err.response?.data?.message || "Không tải được nhật kí";
+      setLoadError(msg);
+      showToast(msg);
     } finally {
       setLoading(false);
     }
@@ -39,6 +47,18 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
   useEffect(() => {
     fetchDiary();
   }, [fetchDiary]);
+
+  useEffect(() => {
+    if (loading || hasAutoLoadedRef.current) return;
+    hasAutoLoadedRef.current = true;
+    const match = entries.find((e) => e.date === date);
+    if (match && !title && !mood && !content && photos.length === 0) {
+      setTitle(match.title || "");
+      setMood(match.mood || "");
+      setContent(match.content || "");
+      setPhotos(Array.isArray(match.photos) ? match.photos : []);
+    }
+  }, [loading, entries, date, title, mood, content, photos.length]);
 
   const existingForDate = entries.find((e) => e.date === date);
 
@@ -157,6 +177,23 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
     setSaving(true);
     try {
       const res = await api.post("/diary", payload);
+      const saved = res.data.entry;
+
+      if (saved) {
+        setTitle(saved.title || "");
+        setMood(saved.mood || "");
+        setContent(saved.content || "");
+        setPhotos(Array.isArray(saved.photos) ? saved.photos : []);
+        setEntries((prev) => {
+          const idx = prev.findIndex(
+            (e) => e._id === saved._id || e.date === saved.date
+          );
+          if (idx === -1) return [saved, ...prev];
+          const next = [...prev];
+          next[idx] = saved;
+          return next;
+        });
+      }
 
       showToast(
         res.data.updated
@@ -164,12 +201,6 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
           : "Đã lưu bài nhật kí mới"
       );
 
-      if (!res.data.updated) {
-        setTitle("");
-        setMood("");
-        setContent("");
-        setPhotos([]);
-      }
       fetchDiary();
     } catch (err) {
       if (!err.response) {
@@ -187,14 +218,24 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Bạn muốn xoá bài nhật kí này?")) return;
+  const handleConfirmDelete = async () => {
+    if (!pendingDeleteEntry) return;
+    setDeletingEntry(true);
     try {
-      await api.delete(`/diary/${id}`);
+      await api.delete(`/diary/${pendingDeleteEntry._id}`);
+      if (pendingDeleteEntry.date === date) {
+        setTitle("");
+        setMood("");
+        setContent("");
+        setPhotos([]);
+      }
+      setPendingDeleteEntry(null);
       showToast("Đã xoá bài nhật kí");
       fetchDiary();
     } catch (err) {
       showToast(err.response?.data?.message || "Không xoá được bài nhật kí");
+    } finally {
+      setDeletingEntry(false);
     }
   };
 
@@ -245,19 +286,24 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
                 justifyContent: "space-between",
                 alignItems: "center",
                 gap: 8,
+                flexWrap: "wrap",
               }}
             >
               <span>
-                Ngày {formatShortDate(date)} đã có bài viết — bấm Lưu sẽ cập nhật
-                bài này.
+                Đang chỉnh sửa bài ngày {formatShortDate(date)} — bấm nút dưới
+                để lưu thay đổi.
               </span>
-              <button
-                type="button"
-                className="btn-subtle"
-                onClick={() => loadEntryIntoForm(existingForDate)}
-              >
-                Nạp lại bài cũ
-              </button>
+              {(title !== (existingForDate.title || "") ||
+                mood !== (existingForDate.mood || "") ||
+                content !== (existingForDate.content || "")) && (
+                <button
+                  type="button"
+                  className="btn-subtle"
+                  onClick={() => loadEntryIntoForm(existingForDate)}
+                >
+                  Nạp lại bài đã lưu
+                </button>
+              )}
             </div>
           )}
 
@@ -381,7 +427,7 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
 
       <div className="section-title">
         <h2>{t(lang, "diaryListTitle")}</h2>
-        <span className="hint">{filteredEntries.length}</span>
+        <span className="hint">{loading ? "…" : filteredEntries.length}</span>
       </div>
 
       {entries.length > 0 && (
@@ -433,10 +479,34 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
       )}
 
       {loading ? (
-        <div className="card empty-state">Đang tải nhật kí…</div>
+        <div
+          className="card empty-state loading-skeleton"
+          role="status"
+          aria-busy="true"
+        >
+          Đang tải nhật kí…
+        </div>
+      ) : loadError && entries.length === 0 ? (
+        <div className="card empty-state">
+          <p style={{ margin: "0 0 10px" }}>{loadError}</p>
+          <button
+            type="button"
+            className="btn-subtle"
+            onClick={() => {
+              setLoading(true);
+              fetchDiary();
+            }}
+          >
+            Thử tải lại
+          </button>
+        </div>
       ) : filteredEntries.length === 0 ? (
         <div className="card empty-state">
-          Chưa có bài nhật kí nào khớp tìm kiếm.
+          {entries.length === 0
+            ? "Chưa có bài nhật kí nào."
+            : searchQuery.trim()
+            ? "Chưa có bài nhật kí nào khớp tìm kiếm."
+            : "Chưa có bài nhật kí nào trong tháng đang chọn."}
         </div>
       ) : (
         <div id="diaryList">
@@ -482,7 +552,7 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
                 <button
                   type="button"
                   className="icon-del-btn"
-                  onClick={() => handleDelete(entry._id)}
+                  onClick={() => setPendingDeleteEntry(entry)}
                 >
                   Xoá
                 </button>
@@ -491,6 +561,24 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteEntry)}
+        title="Xoá bài nhật kí?"
+        message={
+          pendingDeleteEntry
+            ? `Bạn có chắc muốn xoá bài nhật kí ngày ${formatShortDate(
+                pendingDeleteEntry.date
+              )}?`
+            : ""
+        }
+        confirmLabel="Xoá bài"
+        cancelLabel="Huỷ"
+        danger
+        busy={deletingEntry}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setPendingDeleteEntry(null)}
+      />
     </section>
   );
 }

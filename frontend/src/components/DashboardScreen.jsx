@@ -17,8 +17,11 @@ export function DashboardScreen({ user, showToast, onNavigate, currency = "JPY" 
   const fmt = (val) => formatCurrency(val, currency);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const fetchDashboard = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
     try {
       const res = await api.get("/dashboard", {
         params: {
@@ -30,9 +33,10 @@ export function DashboardScreen({ user, showToast, onNavigate, currency = "JPY" 
       });
       setData(res.data);
     } catch (err) {
-      showToast(
-        err.response?.data?.message || "Không tải được trang tổng quan"
-      );
+      const msg =
+        err.response?.data?.message || "Không tải được trang tổng quan";
+      setLoadError(msg);
+      showToast(msg);
     } finally {
       setLoading(false);
     }
@@ -68,7 +72,32 @@ export function DashboardScreen({ user, showToast, onNavigate, currency = "JPY" 
       </div>
 
       {loading ? (
-        <div className="empty-state">Đang mở trang tổng quan…</div>
+        <div
+          className="home-stack"
+          role="status"
+          aria-busy="true"
+          aria-label="Đang tải dữ liệu tổng quan"
+        >
+          {["Việc hôm nay", "Sức khoẻ tuần", "Ăn uống hôm nay", "Cảm xúc gần nhất", "Chi tiêu tháng"].map(
+            (label) => (
+              <div className="home-card loading-skeleton" key={label}>
+                <div className="home-head">
+                  <span className="home-k">{label}</span>
+                  <span className="meta">Đang tải…</span>
+                </div>
+                <div className="loading-line lg" />
+                <div className="loading-line sm" />
+              </div>
+            )
+          )}
+        </div>
+      ) : loadError && !data ? (
+        <div className="card empty-state" style={{ marginTop: 14 }}>
+          <p style={{ margin: "0 0 10px" }}>{loadError}</p>
+          <button type="button" className="btn-subtle" onClick={fetchDashboard}>
+            Thử tải lại
+          </button>
+        </div>
       ) : (
         <div className="home-stack">
           <button

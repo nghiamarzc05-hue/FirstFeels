@@ -170,6 +170,26 @@ export function SettingsModal({
           />
         </div>
 
+        <div className="settings-privacy-box" role="note">
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+          >
+            <rect x="4" y="10" width="16" height="10" rx="2" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+          </svg>
+          <div>
+            <strong>{t(lang, "privacyDefault")}</strong>
+            <span>
+              Mọi thẻ cảm xúc, nhật kí và chi tiêu đều riêng tư mặc định — chỉ mình bạn nhìn thấy trừ những thẻ bạn chủ động chia sẻ.
+            </span>
+          </div>
+        </div>
+
         <div
           style={{
             paddingTop: 10,
