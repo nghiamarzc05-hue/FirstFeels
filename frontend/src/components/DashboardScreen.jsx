@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import api from "@/lib/axios";
 import { toDateStr, toLocalDateTimeStr } from "@/lib/lifeData";
 import {
+  formatCurrency,
   formatRelativeTime,
   formatVietnameseToday,
-  formatYen,
   greetingByHour,
 } from "@/lib/utils";
 
@@ -13,7 +13,8 @@ const pct = (value, total) =>
 
 const maxOf = (list, min = 1) => Math.max(min, ...list);
 
-export function DashboardScreen({ user, showToast, onNavigate }) {
+export function DashboardScreen({ user, showToast, onNavigate, currency = "JPY" }) {
+  const fmt = (val) => formatCurrency(val, currency);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -168,8 +169,8 @@ export function DashboardScreen({ user, showToast, onNavigate }) {
               />
             </div>
             <p className="home-line">
-              Đã chi <strong>{formatYen(food.spend)}</strong>
-              <span className="meta">/ {formatYen(food.budget)} ngân sách</span>
+              Đã chi <strong>{fmt(food.spend)}</strong>
+              <span className="meta">/ {fmt(food.budget)} ngân sách</span>
             </p>
           </button>
 
@@ -209,12 +210,12 @@ export function DashboardScreen({ user, showToast, onNavigate }) {
               <span className="home-more">Xem →</span>
             </div>
             <div className="home-main">
-              <span className="home-num">{formatYen(money.totalExpense)}</span>
+              <span className="home-num">{fmt(money.totalExpense)}</span>
               <span className="home-unit">đã chi</span>
             </div>
             <p className="home-line muted">
-              Thu vào {formatYen(money.totalIncome)} · còn lại{" "}
-              {formatYen(money.totalIncome - money.totalExpense)}
+              Thu vào {fmt(money.totalIncome)} · còn lại{" "}
+              {fmt(money.totalIncome - money.totalExpense)}
             </p>
           </button>
         </div>

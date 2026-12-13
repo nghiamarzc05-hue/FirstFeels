@@ -57,6 +57,22 @@ export default function App() {
       return "system";
     }
   });
+  const [currency, setCurrency] = useState(() => {
+    try {
+      return localStorage.getItem("firstfeels-currency") || "JPY";
+    } catch {
+      return "JPY";
+    }
+  });
+
+  const handleChangeCurrency = useCallback((nextCurrency) => {
+    setCurrency(nextCurrency);
+    try {
+      localStorage.setItem("firstfeels-currency", nextCurrency);
+    } catch {
+      // Bỏ qua
+    }
+  }, []);
 
   useEffect(() => {
     if (theme === "system") {
@@ -182,6 +198,9 @@ export default function App() {
         if (fetchedUser?.preferences?.theme) {
           setTheme(fetchedUser.preferences.theme);
         }
+        if (fetchedUser?.preferences?.currency) {
+          handleChangeCurrency(fetchedUser.preferences.currency);
+        }
         fetchNotifications();
         handleSyncOffline();
       })
@@ -237,8 +256,10 @@ export default function App() {
             user={user}
             lang={lang}
             theme={theme}
+            currency={currency}
             onChangeLang={handleChangeLang}
             onChangeTheme={setTheme}
+            onChangeCurrency={handleChangeCurrency}
             onUserUpdated={(updatedUser) => setUser(updatedUser)}
             onClose={() => setSettingsOpen(false)}
             showToast={showToast}
@@ -265,6 +286,7 @@ export default function App() {
               <DashboardScreen
                 user={user}
                 showToast={showToast}
+                currency={currency}
                 onNavigate={(tab, sub) => {
                   if (sub) setManageTab(sub);
                   setActiveTab(tab);
@@ -279,7 +301,12 @@ export default function App() {
               <DiaryScreen showToast={showToast} lang={lang} />
             )}
             {activeTab === "money" && (
-              <MoneyScreen showToast={showToast} lang={lang} />
+              <MoneyScreen
+                showToast={showToast}
+                lang={lang}
+                currency={currency}
+                onChangeCurrency={handleChangeCurrency}
+              />
             )}
             {activeTab === "share" && (
               <ShareScreen showToast={showToast} lang={lang} />
@@ -289,6 +316,7 @@ export default function App() {
                 showToast={showToast}
                 onTasksChanged={refreshTaskCount}
                 initialTab={manageTab}
+                currency={currency}
               />
             )}
           </main>

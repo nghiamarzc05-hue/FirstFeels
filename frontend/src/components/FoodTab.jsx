@@ -3,12 +3,14 @@ import api from "@/lib/axios";
 import { BottomSheet } from "@/components/BottomSheet";
 import { EmptyState } from "@/components/EmptyState";
 import { MEAL_LABEL, defaultMealForHour, toDateStr } from "@/lib/lifeData";
-import { formatDayMonth, formatYen } from "@/lib/utils";
+import { currencySymbol, formatCurrency, formatDayMonth } from "@/lib/utils";
 
 const pct = (value, total) =>
   total > 0 ? Math.min(100, Math.round((value / total) * 100)) : 0;
 
-export function FoodTab({ showToast }) {
+export function FoodTab({ showToast, currency = "JPY" }) {
+  const sym = currencySymbol(currency);
+  const fmt = (val) => formatCurrency(val, currency);
   const [date, setDate] = useState(() => toDateStr());
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -167,9 +169,9 @@ export function FoodTab({ showToast }) {
         </p>
         <div className="prog-head" style={{ marginTop: 12 }}>
           <strong>
-            {formatYen(summary.spend)}/{formatYen(summary.budget)}
+            {fmt(summary.spend)}/{fmt(summary.budget)}
           </strong>
-          <span className="meta">còn {formatYen(summary.budgetLeft)}</span>
+          <span className="meta">còn {fmt(summary.budgetLeft)}</span>
         </div>
         <div className="pv-bar" role="img" aria-label={`Đã chi ${budgetPct}% ngân sách ăn`}>
           <div className="fill" style={{ width: `${budgetPct}%` }} />
@@ -180,14 +182,14 @@ export function FoodTab({ showToast }) {
         <section className="card suggest-card" aria-label="Gợi ý món bù protein">
           <div className="suggest-head">
             <strong>Gợi ý bù {summary.proteinLeft}g protein</strong>
-            <span className="meta">trong {formatYen(summary.budgetLeft)}</span>
+            <span className="meta">trong {fmt(summary.budgetLeft)}</span>
           </div>
           {data.suggestions.map((item) => (
             <div className="suggest-row" key={item.name}>
               <div>
                 <strong>{item.name}</strong>
                 <span className="meta">
-                  {item.protein}g · {formatYen(item.price)}
+                  {item.protein}g · {fmt(item.price)}
                 </span>
               </div>
               <button type="button" className="btn-subtle" onClick={() => quickAdd(item)}>
@@ -212,7 +214,7 @@ export function FoodTab({ showToast }) {
           >
             <strong>{item.name}</strong>
             <span>{item.protein}g</span>
-            <span>{formatYen(item.price)}</span>
+            <span>{fmt(item.price)}</span>
           </button>
         ))}
       </div>
@@ -230,7 +232,7 @@ export function FoodTab({ showToast }) {
               <div className="nm">
                 <strong>{meal.name}</strong>
                 <span>
-                  {MEAL_LABEL[meal.meal]} · {meal.protein}g · {formatYen(meal.price)}
+                  {MEAL_LABEL[meal.meal]} · {meal.protein}g · {fmt(meal.price)}
                 </span>
               </div>
               <div style={{ display: "flex", gap: 6 }}>
@@ -268,7 +270,7 @@ export function FoodTab({ showToast }) {
               />
             </div>
             <div>
-              <label htmlFor="f-budget">Ngân sách mỗi ngày (¥)</label>
+              <label htmlFor="f-budget">Ngân sách mỗi ngày ({sym})</label>
               <input
                 id="f-budget"
                 type="number"
@@ -344,7 +346,7 @@ export function FoodTab({ showToast }) {
               />
             </div>
             <div>
-              <label htmlFor="m-price">Giá (¥)</label>
+              <label htmlFor="m-price">Giá ({sym})</label>
               <input
                 id="m-price"
                 type="number"

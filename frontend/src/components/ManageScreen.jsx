@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { HealthTab } from "@/components/HealthTab";
 import { TasksTab } from "@/components/TasksTab";
 import { FoodTab } from "@/components/FoodTab";
@@ -9,8 +9,17 @@ const TABS = [
   { id: "food", label: "Ăn uống" },
 ];
 
-export function ManageScreen({ showToast, onTasksChanged, initialTab = "health" }) {
+export function ManageScreen({
+  showToast,
+  onTasksChanged,
+  initialTab = "health",
+  currency = "JPY",
+}) {
   const [tab, setTab] = useState(initialTab);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   return (
     <section aria-label="Mục Quản lý">
@@ -38,7 +47,7 @@ export function ManageScreen({ showToast, onTasksChanged, initialTab = "health" 
       {tab === "tasks" && (
         <TasksTab showToast={showToast} onTasksChanged={onTasksChanged} />
       )}
-      {tab === "food" && <FoodTab showToast={showToast} />}
+      {tab === "food" && <FoodTab showToast={showToast} currency={currency} />}
     </section>
   );
 }

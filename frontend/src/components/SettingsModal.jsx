@@ -1,13 +1,16 @@
 import { useState } from "react";
 import api, { USER_KEY } from "@/lib/axios";
+import { CURRENCIES } from "@/lib/constants";
 import { t } from "@/lib/i18n";
 
 export function SettingsModal({
   user,
   lang,
   theme,
+  currency = "JPY",
   onChangeLang,
   onChangeTheme,
+  onChangeCurrency,
   onUserUpdated,
   onClose,
   showToast,
@@ -60,6 +63,7 @@ export function SettingsModal({
         preferences: {
           language: lang,
           theme,
+          currency,
           browserReminder,
         },
       });
@@ -134,6 +138,22 @@ export function SettingsModal({
               <option value="dark">{t(lang, "themeDark")}</option>
             </select>
           </div>
+          {onChangeCurrency && (
+            <div className="full">
+              <label htmlFor="set-currency">{t(lang, "settingsCurrency")}</label>
+              <select
+                id="set-currency"
+                value={currency}
+                onChange={(e) => onChangeCurrency(e.target.value)}
+              >
+                {Object.values(CURRENCIES).map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <div className="switch-row" style={{ marginBottom: 12 }}>

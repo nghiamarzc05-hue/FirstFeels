@@ -1,3 +1,9 @@
+export const CURRENCIES = {
+  JPY: { code: "JPY", symbol: "¥", label: "Yên Nhật (¥)" },
+  VND: { code: "VND", symbol: "₫", label: "Việt Nam Đồng (₫)" },
+  USD: { code: "USD", symbol: "$", label: "Đô la Mỹ ($)" },
+};
+
 export const TOPICS = [
   "Học tập",
   "Đi làm",

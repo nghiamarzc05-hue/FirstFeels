@@ -3,12 +3,35 @@ import api from "@/lib/axios";
 import { t } from "@/lib/i18n";
 import {
   CATEGORY_COLORS,
+  CURRENCIES,
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
 } from "@/lib/constants";
-import { formatDayMonth, formatYen, toLocalDateString } from "@/lib/utils";
+import {
+  currencySymbol,
+  formatCurrency,
+  formatDayMonth,
+  toLocalDateString,
+} from "@/lib/utils";
 
-export function MoneyScreen({ showToast, lang = "vi" }) {
+export function MoneyScreen({
+  showToast,
+  lang = "vi",
+  currency = "JPY",
+  onChangeCurrency,
+}) {
+  const sym = currencySymbol(currency);
+  const fmt = (val) => formatCurrency(val, currency);
+
+  const handleCurrencySelect = async (nextCurrency) => {
+    if (onChangeCurrency) onChangeCurrency(nextCurrency);
+    try {
+      await api.patch("/auth/me", { preferences: { currency: nextCurrency } });
+      showToast(`Đã chuyển đơn vị tiền tệ sang ${CURRENCIES[nextCurrency]?.label || nextCurrency}`);
+    } catch {
+      // Vẫn lưu ở localStorage nếu đang offline
+    }
+  };
   const today = new Date();
   const defaultMonth = `${today.getFullYear()}-${String(
     today.getMonth() + 1
@@ -76,7 +99,7 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
     e.preventDefault();
     const amt = Math.round(Number(txAmount));
     if (!txNote.trim() || !amt || amt <= 0) {
-      showToast("Nhập nội dung và số tiền (¥) hợp lệ nha");
+      showToast(`Nhập nội dung và số tiền (${sym}) hợp lệ nha`);
       return;
     }
 
@@ -101,8 +124,8 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
       setTxAmount("");
       showToast(
         txType === "thu"
-          ? `Đã cộng +${formatYen(amt)} vào khoản thu`
-          : `Đã ghi khoản chi −${formatYen(amt)}`
+          ? `Đã cộng +${fmt(amt)} vào khoản thu`
+          : `Đã ghi khoản chi −${fmt(amt)}`
       );
     } catch (err) {
       showToast(err.response?.data?.message || "Không thêm được giao dịch");
@@ -125,7 +148,7 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
     e.preventDefault();
     const amt = Math.round(Number(rcAmount));
     if (!rcName.trim() || !amt || amt <= 0) {
-      showToast("Nhập tên khoản cố định và số tiền (¥) hợp lệ nha");
+      showToast(`Nhập tên khoản cố định và số tiền (${sym}) hợp lệ nha`);
       return;
     }
 
@@ -196,23 +219,44 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
         <div>
           <h1>{t(lang, "moneyTitle")}</h1>
           <p>
-            {monthNum}/{yearNum} (¥)
+            {monthNum}/{yearNum} ({sym})
           </p>
         </div>
-        <input
-          type="month"
-          aria-label="Chọn tháng xem tổng kết"
-          value={month}
-          onChange={(e) => e.target.value && setMonth(e.target.value)}
-          style={{
-            border: "1px solid var(--line)",
-            borderRadius: 10,
-            background: "var(--surface)",
-            padding: "6px 10px",
-            fontSize: 13,
-            fontWeight: 600,
-          }}
-        />
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <select
+            aria-label="Đơn vị tiền tệ"
+            value={currency}
+            onChange={(e) => handleCurrencySelect(e.target.value)}
+            style={{
+              border: "1px solid var(--line)",
+              borderRadius: 10,
+              background: "var(--surface)",
+              padding: "6px 10px",
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+          >
+            {Object.values(CURRENCIES).map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.symbol} {c.code}
+              </option>
+            ))}
+          </select>
+          <input
+            type="month"
+            aria-label="Chọn tháng xem tổng kết"
+            value={month}
+            onChange={(e) => e.target.value && setMonth(e.target.value)}
+            style={{
+              border: "1px solid var(--line)",
+              borderRadius: 10,
+              background: "var(--surface)",
+              padding: "6px 10px",
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+          />
+        </div>
       </div>
 
       {/* Banner riêng tư tuyệt đối */}
@@ -240,13 +284,13 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
           <div className="k">
             {t(lang, "moneyIncome")} {monthNum}
           </div>
-          <div className="v in">{formatYen(summary.totalIncome)}</div>
+          <div className="v in">{fmt(summary.totalIncome)}</div>
         </div>
         <div className="money-box">
           <div className="k">
             {t(lang, "moneyExpense")} {monthNum}
           </div>
-          <div className="v out">{formatYen(summary.totalExpense)}</div>
+          <div className="v out">{fmt(summary.totalExpense)}</div>
         </div>
         <div className="money-box">
           <div className="k">{t(lang, "moneyBalance")}</div>
@@ -258,8 +302,8 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
             }}
           >
             {summary.balance < 0
-              ? `−${formatYen(Math.abs(summary.balance))}`
-              : formatYen(summary.balance)}
+              ? `−${fmt(Math.abs(summary.balance))}`
+              : fmt(summary.balance)}
           </div>
         </div>
       </div>
@@ -279,7 +323,7 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
                 : "."
             }`
           : summary.totalExpense > 0
-          ? `Tháng này đã ghi ${formatYen(
+          ? `Tháng này đã ghi ${fmt(
               summary.totalExpense
             )} tiền chi (chưa ghi khoản thu).`
           : "Chưa có dữ liệu thu/chi trong tháng này."}
@@ -313,7 +357,7 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
                     style={{ width: `${pct}%`, background: barColor }}
                   />
                 </div>
-                <span className="amt">{formatYen(item.amount)}</span>
+                <span className="amt">{fmt(item.amount)}</span>
               </div>
             );
           })
@@ -356,7 +400,7 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
               />
             </div>
             <div>
-              <label htmlFor="rc-amount">Số tiền (¥)</label>
+              <label htmlFor="rc-amount">Số tiền ({sym})</label>
               <input
                 id="rc-amount"
                 type="number"
@@ -451,7 +495,7 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <div className={`amt ${rc.type === "thu" ? "in" : "out"}`}>
                   {rc.type === "thu" ? "+" : ""}
-                  {formatYen(rc.amount)}
+                  {fmt(rc.amount)}
                 </div>
                 <button
                   type="button"
@@ -470,7 +514,7 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
       {/* Thêm giao dịch mới */}
       <div className="section-title">
         <h2>{t(lang, "moneyAddTx")}</h2>
-        <span className="hint">¥</span>
+        <span className="hint">{sym}</span>
       </div>
       <section className="card" aria-label="Thêm giao dịch thu chi">
         <form className="mini-form" onSubmit={handleAddTransaction} noValidate>
@@ -486,7 +530,7 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
             />
           </div>
           <div>
-            <label htmlFor="t-amount">Số tiền (¥)</label>
+            <label htmlFor="t-amount">Số tiền ({sym})</label>
             <input
               type="number"
               id="t-amount"
@@ -565,7 +609,7 @@ export function MoneyScreen({ showToast, lang = "vi" }) {
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <div className={`amt ${tx.type === "thu" ? "in" : "out"}`}>
                   {tx.type === "thu" ? "+" : "−"}
-                  {formatYen(tx.amount)}
+                  {fmt(tx.amount)}
                 </div>
                 <button
                   type="button"

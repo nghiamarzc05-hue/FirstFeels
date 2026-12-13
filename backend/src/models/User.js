@@ -29,6 +29,7 @@ const userSchema = new mongoose.Schema(
     preferences: {
       language: { type: String, enum: ["vi", "ja", "en"], default: "vi" },
       theme: { type: String, enum: ["system", "light", "dark"], default: "system" },
+      currency: { type: String, enum: ["JPY", "VND", "USD"], default: "JPY" },
       browserReminder: { type: Boolean, default: false },
     },
     pushSubscriptions: {

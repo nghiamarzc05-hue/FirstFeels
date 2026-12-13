@@ -1,6 +1,29 @@
-export function formatYen(amount) {
+export function currencySymbol(currency = "JPY") {
+  if (currency === "VND") return "₫";
+  if (currency === "USD") return "$";
+  return "¥";
+}
+
+export function formatCurrency(amount, currency = "JPY") {
   const n = Number(amount) || 0;
+  if (currency === "VND") {
+    return Math.round(n).toLocaleString("vi-VN") + "₫";
+  }
+  if (currency === "USD") {
+    const hasDecimal = Math.abs(n % 1) > 0.001;
+    return (
+      "$" +
+      n.toLocaleString("en-US", {
+        minimumFractionDigits: hasDecimal ? 2 : 0,
+        maximumFractionDigits: 2,
+      })
+    );
+  }
   return "¥" + Math.round(n).toLocaleString("ja-JP");
+}
+
+export function formatYen(amount) {
+  return formatCurrency(amount, "JPY");
 }
 
 export function strangeLabel(pct) {

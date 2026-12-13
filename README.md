@@ -24,7 +24,7 @@
 - Tìm kiếm theo từ khoá và lọc theo tháng.
 
 ### 4. Quản lí chi tiêu (Riêng tư tuyệt đối)
-- Đơn vị **Yên Nhật (`¥`)**, có banner khóa *"Mục này chỉ mình bạn thấy"*.
+- Mặc định đơn vị **Yên Nhật (`¥`)**, cho phép chuyển đổi nhanh sang **Việt Nam Đồng (`₫`)** hoặc **Đô la Mỹ (`$`)** (lưu đồng bộ theo tài khoản). Có banner khóa *"Mục này chỉ mình bạn thấy"*.
 - **Không có API hay nút chia sẻ** trong mọi trường hợp; dữ liệu cô lập hoàn toàn theo tài khoản.
 - Tổng kết tháng (Tổng thu / Tổng chi / Còn lại), chi theo danh mục, khai báo khoản cố định lặp lại hằng tháng và giao dịch gần đây.
 
