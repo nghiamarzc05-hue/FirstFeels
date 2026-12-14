@@ -11,6 +11,20 @@ import { ManageScreen } from "@/components/ManageScreen";
 import { DashboardScreen } from "@/components/DashboardScreen";
 import { ShareScreen } from "@/components/ShareScreen";
 import { SettingsModal } from "@/components/SettingsModal";
+import { InstallAppBanner } from "@/components/InstallAppBanner";
+
+const resolveIsDarkTheme = (pref) => {
+  if (pref === "dark") return true;
+  if (pref === "light") return false;
+  return Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+};
+
+const syncThemeColorMeta = (pref) => {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute("content", resolveIsDarkTheme(pref) ? "#1c1517" : "#fbf6f4");
+  }
+};
 
 export default function App() {
   const [user, setUser] = useState(() => {
@@ -80,11 +94,17 @@ export default function App() {
     } else {
       document.documentElement.dataset.theme = theme;
     }
+    syncThemeColorMeta(theme);
     try {
       localStorage.setItem("firstfeels-theme", theme);
     } catch {
       // Bỏ qua
     }
+    if (theme !== "system" || !window.matchMedia) return undefined;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => syncThemeColorMeta("system");
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
   }, [theme]);
 
   const handleChangeTheme = useCallback((nextTheme) => {
@@ -94,6 +114,7 @@ export default function App() {
     } else {
       document.documentElement.dataset.theme = nextTheme;
     }
+    syncThemeColorMeta(nextTheme);
     try {
       localStorage.setItem("firstfeels-theme", nextTheme);
       const savedUserRaw = localStorage.getItem(USER_KEY);
@@ -285,6 +306,8 @@ export default function App() {
           showToast={showToast}
         />
 
+        <InstallAppBanner showToast={showToast} />
+
         {user && settingsOpen && (
           <SettingsModal
             user={user}
@@ -301,8 +324,17 @@ export default function App() {
         )}
 
         {checkingAuth ? (
-          <div className="empty-state" style={{ paddingTop: 48 }}>
-            Đang mở sổ ghi chép của bạn…
+          <div className="app-splash" role="status" aria-busy="true">
+            <div className="app-splash-mark" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M12 21c-4.8-3.6-8-6.9-8-10.6C4 7.5 6.2 5 9 5c1.6 0 2.6.8 3 1.6C12.4 5.8 13.4 5 15 5c2.8 0 5 2.5 5 5.4 0 3.7-3.2 7-8 10.6Z"
+                  fill="#fffdfd"
+                />
+              </svg>
+            </div>
+            <strong>FirstFeels</strong>
+            <span>Đang mở sổ ghi chép của bạn…</span>
           </div>
         ) : !user ? (
           <AuthScreen
@@ -316,44 +348,46 @@ export default function App() {
           />
         ) : (
           <main aria-live="polite">
-            {activeTab === "dashboard" && (
-              <DashboardScreen
-                user={user}
-                showToast={showToast}
-                currency={currency}
-                onNavigate={(tab, sub) => {
-                  if (sub) setManageTab(sub);
-                  setActiveTab(tab);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-              />
-            )}
-            {activeTab === "feelings" && (
-              <FeelingsScreen user={user} showToast={showToast} lang={lang} />
-            )}
-            {activeTab === "diary" && (
-              <DiaryScreen showToast={showToast} lang={lang} />
-            )}
-            {activeTab === "money" && (
-              <MoneyScreen
-                showToast={showToast}
-                lang={lang}
-                currency={currency}
-                onChangeCurrency={handleChangeCurrency}
-              />
-            )}
-            {activeTab === "share" && (
-              <ShareScreen showToast={showToast} lang={lang} />
-            )}
-            {activeTab === "manage" && (
-              <ManageScreen
-                showToast={showToast}
-                onTasksChanged={refreshTaskCount}
-                initialTab={manageTab}
-                onTabChange={setManageTab}
-                currency={currency}
-              />
-            )}
+            <div key={activeTab} className="screen-stage">
+              {activeTab === "dashboard" && (
+                <DashboardScreen
+                  user={user}
+                  showToast={showToast}
+                  currency={currency}
+                  onNavigate={(tab, sub) => {
+                    if (sub) setManageTab(sub);
+                    setActiveTab(tab);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                />
+              )}
+              {activeTab === "feelings" && (
+                <FeelingsScreen user={user} showToast={showToast} lang={lang} />
+              )}
+              {activeTab === "diary" && (
+                <DiaryScreen showToast={showToast} lang={lang} />
+              )}
+              {activeTab === "money" && (
+                <MoneyScreen
+                  showToast={showToast}
+                  lang={lang}
+                  currency={currency}
+                  onChangeCurrency={handleChangeCurrency}
+                />
+              )}
+              {activeTab === "share" && (
+                <ShareScreen showToast={showToast} lang={lang} />
+              )}
+              {activeTab === "manage" && (
+                <ManageScreen
+                  showToast={showToast}
+                  onTasksChanged={refreshTaskCount}
+                  initialTab={manageTab}
+                  onTabChange={setManageTab}
+                  currency={currency}
+                />
+              )}
+            </div>
           </main>
         )}
       </div>

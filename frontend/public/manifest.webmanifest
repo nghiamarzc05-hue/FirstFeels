@@ -1,18 +1,40 @@
 {
-  "name": "FirstFeels — Ghi lại cảm giác lần đầu của bạn",
+  "id": "/",
+  "name": "FirstFeels",
   "short_name": "FirstFeels",
   "description": "Ghi lại cảm giác lần đầu trải nghiệm một việc trước khi cảm giác đó bị quên mất.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#f3ede3",
-  "theme_color": "#cf4517",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#fbf6f4",
+  "theme_color": "#cb5d76",
   "lang": "vi",
   "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ],
   "shortcuts": [
@@ -21,7 +43,13 @@
       "short_name": "Ghi nhanh",
       "description": "Đóng băng cảm giác lần đầu ngay lúc còn tươi",
       "url": "/?quick=1",
-      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }
