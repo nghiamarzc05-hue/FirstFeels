@@ -253,7 +253,7 @@ const tryGeminiSuggestions = async ({ cards = [], excludeTitles = [] }) => {
   const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) return null;
 
-  const model = String(process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+  const model = String(process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
