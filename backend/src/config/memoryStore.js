@@ -22,6 +22,7 @@ const defaultData = () => ({
   tasks: [],
   meals: [],
   lifeSettings: [],
+  dailySuggestions: [],
 });
 
 let store = defaultData();

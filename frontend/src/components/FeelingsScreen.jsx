@@ -843,6 +843,21 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
   const fileInputRef = useRef(null);
   const titleInputRef = useRef(null);
 
+  // Daily personalized suggestions state
+  const [dailySuggestions, setDailySuggestions] = useState(() =>
+    FIRST_SUGGESTIONS.slice(0, 3)
+  );
+  const [suggestionSource, setSuggestionSource] = useState("smart");
+  const [suggestionQuota, setSuggestionQuota] = useState({
+    freeRefreshLimit: 1,
+    refreshUsed: 0,
+    remainingFree: 1,
+    locked: false,
+  });
+  const [loadingSuggestions, setLoadingSuggestions] = useState(true);
+  const [refreshingSuggestions, setRefreshingSuggestions] = useState(false);
+  const [proLockNotice, setProLockNotice] = useState(false);
+
   const fetchFeelings = useCallback(async () => {
     setLoadError("");
     try {
@@ -874,9 +889,64 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
     }
   }, [showToast]);
 
+  const fetchSuggestions = useCallback(async () => {
+    setLoadingSuggestions(true);
+    try {
+      const tz = -new Date().getTimezoneOffset();
+      const res = await api.get("/feelings/suggestions", { params: { tz } });
+      if (Array.isArray(res.data?.items) && res.data.items.length > 0) {
+        setDailySuggestions(res.data.items);
+      }
+      if (res.data?.source) setSuggestionSource(res.data.source);
+      if (res.data?.quota) setSuggestionQuota(res.data.quota);
+    } catch {
+      // Giữ fallback gói có sẵn nếu không gọi được API
+    } finally {
+      setLoadingSuggestions(false);
+    }
+  }, []);
+
+  const handleRefreshSuggestions = async () => {
+    if (refreshingSuggestions) return;
+    if (suggestionQuota?.locked) {
+      setProLockNotice(true);
+      return;
+    }
+    setRefreshingSuggestions(true);
+    setProLockNotice(false);
+    try {
+      const tz = -new Date().getTimezoneOffset();
+      const res = await api.post("/feelings/suggestions/refresh", { tz });
+      if (Array.isArray(res.data?.items) && res.data.items.length > 0) {
+        setDailySuggestions(res.data.items);
+      }
+      if (res.data?.source) setSuggestionSource(res.data.source);
+      if (res.data?.quota) setSuggestionQuota(res.data.quota);
+      showToast("Đã đổi 3 gợi ý mới cho hôm nay!");
+    } catch (err) {
+      if (
+        err.response?.status === 402 ||
+        err.response?.data?.code === "PRO_REQUIRED"
+      ) {
+        if (err.response?.data?.quota) {
+          setSuggestionQuota(err.response.data.quota);
+        }
+        setProLockNotice(true);
+        showToast("Hôm nay bạn đã hết 1/1 lượt đổi miễn phí.");
+      } else {
+        showToast(
+          err.response?.data?.message || "Không đổi được gợi ý lúc này."
+        );
+      }
+    } finally {
+      setRefreshingSuggestions(false);
+    }
+  };
+
   useEffect(() => {
     fetchFeelings();
-  }, [fetchFeelings]);
+    fetchSuggestions();
+  }, [fetchFeelings, fetchSuggestions]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -1475,53 +1545,129 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
 
       {/* Gợi ý lần đầu mới */}
       <div className="section-title">
-        <h2>Gợi ý “lần đầu” mới</h2>
-        <span className="hint">Thử một điều nhỏ hôm nay</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <h2>Gợi ý “lần đầu” mới</h2>
+          <span
+            className="tag tag-topic"
+            style={{ fontSize: 10.5 }}
+            title={
+              suggestionSource === "ai"
+                ? "Được gợi ý bằng AI theo hành trình của bạn"
+                : "Gợi ý thông minh theo các chủ đề bạn ít thử"
+            }
+          >
+            {suggestionSource === "ai" ? "✨ AI gợi ý" : "✨ Gợi ý thông minh"}
+          </span>
+        </div>
+        <span className="hint">
+          {suggestionQuota.locked
+            ? "Đã dùng 1/1 lượt đổi hôm nay"
+            : `Còn ${suggestionQuota.remainingFree}/${suggestionQuota.freeRefreshLimit} lượt đổi miễn phí`}
+        </span>
       </div>
       <section
         className="card"
         aria-label="Gợi ý trải nghiệm lần đầu theo chủ đề"
         style={{ display: "grid", gap: 10 }}
       >
-        {FIRST_SUGGESTIONS.slice(0, 3).map((sug, idx) => (
-          <div
-            key={idx}
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 10,
-              paddingBottom: idx < 2 ? 10 : 0,
-              borderBottom: idx < 2 ? "1px solid var(--line)" : "0",
-            }}
-          >
-            <div>
-              <span className="tag tag-topic" style={{ fontSize: 10.5 }}>
-                {sug.topic}
-              </span>
-              <div style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}>
-                {sug.title}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn-subtle"
-              style={{ flexShrink: 0 }}
-              onClick={() => {
-                setTitle(sug.title);
-                setImagined(sug.imagined);
-                setSelectedTopic(sug.topic);
-                titleInputRef.current?.focus();
-                titleInputRef.current?.scrollIntoView({
-                  behavior: "smooth",
-                  block: "center",
-                });
+        {loadingSuggestions ? (
+          <div className="empty-state loading-skeleton" role="status" aria-busy="true">
+            Đang chọn gợi ý hôm nay cho bạn…
+          </div>
+        ) : (
+          dailySuggestions.map((sug, idx) => (
+            <div
+              key={`${sug.title}-${idx}`}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 10,
+                paddingBottom: idx < dailySuggestions.length - 1 ? 10 : 0,
+                borderBottom:
+                  idx < dailySuggestions.length - 1
+                    ? "1px solid var(--line)"
+                    : "0",
               }}
             >
-              Thử ngay
-            </button>
+              <div>
+                <span className="tag tag-topic" style={{ fontSize: 10.5 }}>
+                  {sug.topic}
+                </span>
+                <div style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}>
+                  {sug.title}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn-subtle"
+                style={{ flexShrink: 0 }}
+                onClick={() => {
+                  setTitle(sug.title);
+                  setImagined(sug.imagined);
+                  setSelectedTopic(sug.topic);
+                  titleInputRef.current?.focus();
+                  titleInputRef.current?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center",
+                  });
+                }}
+              >
+                Thử ngay
+              </button>
+            </div>
+          ))
+        )}
+
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 10,
+            flexWrap: "wrap",
+            paddingTop: 10,
+            borderTop: "1px dashed var(--line)",
+          }}
+        >
+          <span className="hint" style={{ fontSize: 12 }}>
+            Tự động làm mới mỗi ngày · Đổi 1 lần free/ngày
+          </span>
+          <button
+            type="button"
+            className="btn-subtle"
+            onClick={handleRefreshSuggestions}
+            disabled={refreshingSuggestions || loadingSuggestions}
+            aria-label={
+              suggestionQuota.locked
+                ? "Đã khóa lượt đổi thêm (gói Pro)"
+                : "Đổi 3 gợi ý mới miễn phí hôm nay"
+            }
+          >
+            {refreshingSuggestions
+              ? "Đang đổi…"
+              : suggestionQuota.locked
+              ? "🔒 Đổi thêm (Pro)"
+              : "↻ Đổi gợi ý (1 lượt free)"}
+          </button>
+        </div>
+
+        {proLockNotice && (
+          <div
+            role="status"
+            style={{
+              padding: "10px 12px",
+              borderRadius: 12,
+              background: "var(--accent-soft)",
+              border: "1px solid var(--line)",
+              fontSize: 12.5,
+              lineHeight: 1.5,
+              color: "var(--ink-2)",
+            }}
+          >
+            <strong>Đã hết lượt đổi miễn phí hôm nay (1/1).</strong> Đổi từ lần thứ 2 trở đi thuộc gói <strong>Pro</strong> (hiện tạm khóa vì chưa mở thanh toán). Hệ thống sẽ tự động reset lượt miễn phí vào ngày mai nhé.
           </div>
-        ))}
+        )}
       </section>
 
       {/* Đường cong cảm xúc */}

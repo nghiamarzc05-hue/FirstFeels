@@ -6,10 +6,17 @@ import Circle from "../models/Circle.js";
 import Follow from "../models/Follow.js";
 import Notification from "../models/Notification.js";
 import User from "../models/User.js";
+import DailySuggestion from "../models/DailySuggestion.js";
 import { isMongoConnected } from "../config/db.js";
 import { getMemoryStore, saveMemoryStore } from "../config/memoryStore.js";
 import { findUserByIdAnyMode } from "./authControllers.js";
 import { pushNotification } from "./notificationsControllers.js";
+import {
+  FREE_DAILY_REFRESH_LIMIT,
+  parseTzOffsetMinutes,
+  getDateKeyForTz,
+  generatePersonalizedSuggestions,
+} from "../lib/suggestions.js";
 
 const clampPercent = (val, fallback = 50) => {
   const n = Number(val);
@@ -756,5 +763,189 @@ export const getYearReview = async (req, res) => {
     return res
       .status(500)
       .json({ message: "Lỗi hệ thống khi tổng kết năm." });
+  }
+};
+
+const buildSuggestionQuota = (record, dateKey) => {
+  const refreshUsed =
+    record?.dateKey === dateKey ? Number(record.refreshCount || 0) : 0;
+  const remainingFree = Math.max(0, FREE_DAILY_REFRESH_LIMIT - refreshUsed);
+  return {
+    dateKey,
+    freeRefreshLimit: FREE_DAILY_REFRESH_LIMIT,
+    refreshUsed,
+    remainingFree,
+    locked: remainingFree === 0,
+    proAvailable: false,
+  };
+};
+
+const loadUserCardsForSuggestions = async (userId) => {
+  if (isMongoConnected()) {
+    return FeelingCard.find({ userId })
+      .sort({ createdAt: -1 })
+      .limit(30)
+      .select("title topic strangeLevel")
+      .lean();
+  }
+  const store = getMemoryStore();
+  return store.feelingCards
+    .filter((c) => String(c.userId) === String(userId))
+    .slice(0, 30);
+};
+
+const getOrCreateDailySuggestionRecord = async (userId, dateKey) => {
+  if (isMongoConnected()) {
+    let doc = await DailySuggestion.findOne({ userId });
+    if (
+      !doc ||
+      doc.dateKey !== dateKey ||
+      !Array.isArray(doc.items) ||
+      doc.items.length === 0
+    ) {
+      const cards = await loadUserCardsForSuggestions(userId);
+      const { items, source } = await generatePersonalizedSuggestions({
+        cards,
+        excludeTitles: [],
+        seedKey: `${userId}:${dateKey}:0`,
+      });
+      const seenTitles = items.map((i) => i.title);
+      doc = await DailySuggestion.findOneAndUpdate(
+        { userId },
+        {
+          $set: {
+            dateKey,
+            items,
+            seenTitles,
+            refreshCount: 0,
+            source,
+          },
+        },
+        { upsert: true, new: true }
+      );
+    }
+    return doc;
+  }
+
+  const store = getMemoryStore();
+  if (!Array.isArray(store.dailySuggestions)) {
+    store.dailySuggestions = [];
+  }
+  let rec = store.dailySuggestions.find(
+    (r) => String(r.userId) === String(userId)
+  );
+  if (
+    !rec ||
+    rec.dateKey !== dateKey ||
+    !Array.isArray(rec.items) ||
+    rec.items.length === 0
+  ) {
+    const cards = await loadUserCardsForSuggestions(userId);
+    const { items, source } = await generatePersonalizedSuggestions({
+      cards,
+      excludeTitles: [],
+      seedKey: `${userId}:${dateKey}:0`,
+    });
+    const next = {
+      userId: String(userId),
+      dateKey,
+      items,
+      seenTitles: items.map((i) => i.title),
+      refreshCount: 0,
+      source,
+    };
+    if (rec) {
+      Object.assign(rec, next);
+    } else {
+      store.dailySuggestions.push(next);
+      rec = next;
+    }
+    saveMemoryStore();
+  }
+  return rec;
+};
+
+export const getDailySuggestions = async (req, res) => {
+  try {
+    const tz = parseTzOffsetMinutes(req.query?.tz);
+    const dateKey = getDateKeyForTz(tz);
+    const record = await getOrCreateDailySuggestionRecord(req.userId, dateKey);
+
+    return res.status(200).json({
+      items: record.items,
+      source: record.source || "smart",
+      quota: buildSuggestionQuota(record, dateKey),
+    });
+  } catch (error) {
+    console.error("Lỗi getDailySuggestions:", error);
+    return res
+      .status(500)
+      .json({ message: "Không tải được gợi ý hôm nay." });
+  }
+};
+
+export const refreshDailySuggestions = async (req, res) => {
+  try {
+    const tz = parseTzOffsetMinutes(req.body?.tz ?? req.query?.tz);
+    const dateKey = getDateKeyForTz(tz);
+    const record = await getOrCreateDailySuggestionRecord(req.userId, dateKey);
+
+    if (Number(record.refreshCount || 0) >= FREE_DAILY_REFRESH_LIMIT) {
+      return res.status(402).json({
+        message:
+          "Hôm nay bạn đã dùng hết 1/1 lượt đổi gợi ý miễn phí. Lượt đổi thứ 2 trở đi thuộc gói Pro (tạm khóa vì chưa mở thanh toán) — lượt miễn phí sẽ tự reset vào ngày mai.",
+        code: "PRO_REQUIRED",
+        quota: buildSuggestionQuota(record, dateKey),
+      });
+    }
+
+    const nextCount = Number(record.refreshCount || 0) + 1;
+    const cards = await loadUserCardsForSuggestions(req.userId);
+    const excludeTitles = [
+      ...(record.seenTitles || []),
+      ...(record.items || []).map((i) => i.title),
+    ];
+    const { items, source } = await generatePersonalizedSuggestions({
+      cards,
+      excludeTitles,
+      seedKey: `${req.userId}:${dateKey}:${nextCount}`,
+    });
+    const seenTitles = [
+      ...new Set([...(record.seenTitles || []), ...items.map((i) => i.title)]),
+    ];
+
+    if (isMongoConnected()) {
+      await DailySuggestion.findOneAndUpdate(
+        { userId: req.userId },
+        {
+          $set: {
+            dateKey,
+            items,
+            seenTitles,
+            refreshCount: nextCount,
+            source,
+          },
+        },
+        { upsert: true, new: true }
+      );
+    } else {
+      record.dateKey = dateKey;
+      record.items = items;
+      record.seenTitles = seenTitles;
+      record.refreshCount = nextCount;
+      record.source = source;
+      saveMemoryStore();
+    }
+
+    return res.status(200).json({
+      items,
+      source,
+      quota: buildSuggestionQuota({ dateKey, refreshCount: nextCount }, dateKey),
+    });
+  } catch (error) {
+    console.error("Lỗi refreshDailySuggestions:", error);
+    return res
+      .status(500)
+      .json({ message: "Không đổi được gợi ý lúc này." });
   }
 };
