@@ -276,7 +276,10 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
                 type="text"
                 placeholder="Ví dụ: Nghĩa"
                 value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
+                onChange={(e) => {
+                  setDisplayName(e.target.value);
+                  if (errorMessage) setErrorMessage("");
+                }}
                 disabled={submitting}
               />
             </div>
@@ -289,7 +292,10 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
               type="email"
               placeholder="ban@example.com"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (errorMessage) setErrorMessage("");
+              }}
               disabled={submitting}
             />
           </div>
@@ -308,7 +314,10 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
                 mode === "register" ? "Nhập ít nhất 6 ký tự…" : "Nhập mật khẩu…"
               }
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (errorMessage) setErrorMessage("");
+              }}
               disabled={submitting}
             />
           </div>
