@@ -246,10 +246,44 @@ const extractJsonArray = (rawText) => {
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/i, "");
-  return JSON.parse(cleaned);
+  const parsed = JSON.parse(cleaned);
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === "object") {
+    if (Array.isArray(parsed.items)) return parsed.items;
+    if (Array.isArray(parsed.suggestions)) return parsed.suggestions;
+  }
+  return null;
 };
 
-const tryGeminiSuggestions = async ({ cards = [], excludeTitles = [] }) => {
+const MOOD_ANGLES = [
+  "nhẹ nhàng buổi sáng trước khi bắt đầu ngày mới",
+  "thư giãn buổi tối sau giờ học và làm việc",
+  "khám phá một góc quen mà mình chưa từng để ý",
+  "tự lập và chủ động hơn trong sinh hoạt hằng ngày",
+  "kết nối ấm áp với người xung quanh",
+  "vượt qua một nỗi ngại nhỏ xíu để thấy mình trưởng thành",
+  "chăm chút cho không gian sống và cảm xúc cá nhân",
+  "tò mò thử một thói quen mới mẻ chỉ mất 15-30 phút",
+];
+
+const pickPromptVariety = (seedKey = "") => {
+  const coreTopics = ALLOWED_TOPICS.filter((t) => t !== "Khác");
+  const h = simpleHash(seedKey || String(Math.random()));
+  const pickedTopics = [];
+  let idx = h % coreTopics.length;
+  for (let i = 0; i < 3; i += 1) {
+    pickedTopics.push(coreTopics[(idx + i * (1 + (h % 2))) % coreTopics.length]);
+  }
+  const uniqueTopics = [...new Set(pickedTopics)];
+  for (const t of coreTopics) {
+    if (uniqueTopics.length >= 3) break;
+    if (!uniqueTopics.includes(t)) uniqueTopics.push(t);
+  }
+  const angle = MOOD_ANGLES[(h >> 3) % MOOD_ANGLES.length];
+  return { targetTopics: uniqueTopics.slice(0, 3), angle, variantCode: h % 10000 };
+};
+
+const tryGeminiSuggestions = async ({ cards = [], excludeTitles = [], seedKey = "" }) => {
   const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) return null;
 
@@ -265,16 +299,18 @@ const tryGeminiSuggestions = async ({ cards = [], excludeTitles = [] }) => {
   const avoidList = [...new Set([...excludeTitles, ...cards.map((c) => c.title)])]
     .filter(Boolean)
     .slice(0, 20);
+  const { targetTopics, angle, variantCode } = pickPromptVariety(seedKey);
 
   const prompt = [
     "Bạn là trợ lý dịu dàng của ứng dụng FirstFeels (ghi lại cảm giác 'lần đầu' trước và sau khi trải nghiệm).",
     "Hãy gợi ý ĐÚNG 3 trải nghiệm 'lần đầu' nhỏ bé, gần gũi, tích cực để người dùng thử hôm nay bằng tiếng Việt.",
-    `Chủ đề bắt buộc nằm trong danh sách: ${ALLOWED_TOPICS.join(", ")}. Nên đa dạng 3 chủ đề khác nhau.`,
+    `3 gợi ý hôm nay BẮT BUỘC lần lượt thuộc đúng 3 chủ đề này: ${targetTopics.join(", ")}.`,
+    `Góc tiếp cận gợi ý riêng cho phiên #${variantCode}: ${angle}. Hãy tránh các gợi ý rập khuôn quá phổ biến.`,
     recentSummary.length
       ? `Các lần đầu người dùng đã từng thử gần đây (chỉ tham khảo để gợi ý mới mẻ hơn): ${JSON.stringify(
           recentSummary
         )}`
-      : "Người dùng mới bắt đầu, hãy gợi ý các trải nghiệm nhẹ nhàng, dễ thực hiện ngay hôm nay.",
+      : "Người dùng mới bắt đầu, hãy gợi ý các trải nghiệm cụ thể, độc đáo nhưng dễ làm ngay hôm nay.",
     avoidList.length
       ? `KHÔNG lặp lại các tiêu đề sau: ${JSON.stringify(avoidList)}`
       : "",
@@ -284,21 +320,28 @@ const tryGeminiSuggestions = async ({ cards = [], excludeTitles = [] }) => {
     .filter(Boolean)
     .join("\n");
 
-  try {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.9,
-          responseMimeType: "application/json",
-        },
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
+  const requestBody = JSON.stringify({
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: {
+      temperature: 1.0,
+      responseMimeType: "application/json",
+    },
+  });
 
-    if (!res.ok) return null;
+  try {
+    let res = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: requestBody,
+        signal: AbortSignal.timeout(12000),
+      });
+      if (res.ok || (res.status !== 503 && res.status !== 429)) break;
+      await new Promise((r) => setTimeout(r, 450));
+    }
+
+    if (!res || !res.ok) return null;
     const data = await res.json();
     const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!rawText) return null;
@@ -335,7 +378,7 @@ export const generatePersonalizedSuggestions = async ({
   excludeTitles = [],
   seedKey = "",
 }) => {
-  const aiItems = await tryGeminiSuggestions({ cards, excludeTitles });
+  const aiItems = await tryGeminiSuggestions({ cards, excludeTitles, seedKey });
   if (aiItems) {
     return { items: aiItems, source: "ai" };
   }
