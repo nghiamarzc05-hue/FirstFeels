@@ -13,6 +13,8 @@ import { findUserByIdAnyMode } from "./authControllers.js";
 import { pushNotification } from "./notificationsControllers.js";
 import {
   FREE_DAILY_REFRESH_LIMIT,
+  VALID_REGIONS,
+  normalizeRegion,
   parseTzOffsetMinutes,
   getDateKeyForTz,
   generatePersonalizedSuggestions,
@@ -794,36 +796,99 @@ const loadUserCardsForSuggestions = async (userId) => {
     .slice(0, 30);
 };
 
-const getOrCreateDailySuggestionRecord = async (userId, dateKey) => {
+const resolveAndPersistUserRegion = async (userId, requestedRegion) => {
+  const hasExplicit =
+    typeof requestedRegion === "string" &&
+    VALID_REGIONS.includes(requestedRegion.trim());
+  if (hasExplicit) {
+    const region = requestedRegion.trim();
+    if (isMongoConnected()) {
+      await User.findByIdAndUpdate(userId, {
+        $set: { "preferences.region": region },
+      });
+    } else {
+      const store = getMemoryStore();
+      const user = store.users.find((u) => String(u._id) === String(userId));
+      if (user) {
+        user.preferences = { ...(user.preferences || {}), region };
+        saveMemoryStore();
+      }
+    }
+    return region;
+  }
+
+  const user = await findUserByIdAnyMode(userId);
+  return normalizeRegion(user?.preferences?.region);
+};
+
+const getOrCreateDailySuggestionRecord = async (
+  userId,
+  dateKey,
+  region = "VN"
+) => {
+  const safeRegion = normalizeRegion(region);
+
   if (isMongoConnected()) {
     let doc = await DailySuggestion.findOne({ userId });
-    if (
-      !doc ||
-      doc.dateKey !== dateKey ||
-      !Array.isArray(doc.items) ||
-      doc.items.length === 0
-    ) {
-      const cards = await loadUserCardsForSuggestions(userId);
-      const { items, source } = await generatePersonalizedSuggestions({
-        cards,
-        excludeTitles: [],
-        seedKey: `${userId}:${dateKey}:0`,
-      });
-      const seenTitles = items.map((i) => i.title);
-      doc = await DailySuggestion.findOneAndUpdate(
-        { userId },
-        {
-          $set: {
-            dateKey,
-            items,
-            seenTitles,
-            refreshCount: 0,
-            source,
+    const isSameDay = doc && doc.dateKey === dateKey;
+    const prevCache =
+      isSameDay && doc.regionCache && typeof doc.regionCache === "object"
+        ? doc.regionCache
+        : {};
+    const cached = prevCache[safeRegion];
+    const hasValidCached =
+      cached && Array.isArray(cached.items) && cached.items.length === 3;
+
+    if (hasValidCached) {
+      if (doc.region !== safeRegion) {
+        doc = await DailySuggestion.findOneAndUpdate(
+          { userId },
+          {
+            $set: {
+              region: safeRegion,
+              items: cached.items,
+              source: cached.source || "smart",
+            },
           },
-        },
-        { upsert: true, new: true }
-      );
+          { new: true }
+        );
+      }
+      return doc;
     }
+
+    const cards = await loadUserCardsForSuggestions(userId);
+    const { items, source } = await generatePersonalizedSuggestions({
+      cards,
+      excludeTitles: [],
+      seedKey: `${userId}:${dateKey}:${safeRegion}:0`,
+      region: safeRegion,
+    });
+    const nextCache = { ...prevCache, [safeRegion]: { items, source } };
+    const seenTitles = isSameDay
+      ? [
+          ...new Set([
+            ...(doc.seenTitles || []),
+            ...items.map((i) => i.title),
+          ]),
+        ]
+      : items.map((i) => i.title);
+    const refreshCount = isSameDay ? Number(doc.refreshCount || 0) : 0;
+
+    doc = await DailySuggestion.findOneAndUpdate(
+      { userId },
+      {
+        $set: {
+          dateKey,
+          region: safeRegion,
+          items,
+          seenTitles,
+          refreshCount,
+          source,
+          regionCache: nextCache,
+        },
+      },
+      { upsert: true, new: true }
+    );
     return doc;
   }
 
@@ -834,34 +899,60 @@ const getOrCreateDailySuggestionRecord = async (userId, dateKey) => {
   let rec = store.dailySuggestions.find(
     (r) => String(r.userId) === String(userId)
   );
-  if (
-    !rec ||
-    rec.dateKey !== dateKey ||
-    !Array.isArray(rec.items) ||
-    rec.items.length === 0
-  ) {
-    const cards = await loadUserCardsForSuggestions(userId);
-    const { items, source } = await generatePersonalizedSuggestions({
-      cards,
-      excludeTitles: [],
-      seedKey: `${userId}:${dateKey}:0`,
-    });
-    const next = {
-      userId: String(userId),
-      dateKey,
-      items,
-      seenTitles: items.map((i) => i.title),
-      refreshCount: 0,
-      source,
-    };
-    if (rec) {
-      Object.assign(rec, next);
-    } else {
-      store.dailySuggestions.push(next);
-      rec = next;
+  const isSameDay = rec && rec.dateKey === dateKey;
+  const prevCache =
+    isSameDay && rec.regionCache && typeof rec.regionCache === "object"
+      ? rec.regionCache
+      : {};
+  const cached = prevCache[safeRegion];
+  const hasValidCached =
+    cached && Array.isArray(cached.items) && cached.items.length === 3;
+
+  if (hasValidCached) {
+    if (rec.region !== safeRegion) {
+      rec.region = safeRegion;
+      rec.items = cached.items;
+      rec.source = cached.source || "smart";
+      saveMemoryStore();
     }
-    saveMemoryStore();
+    return rec;
   }
+
+  const cards = await loadUserCardsForSuggestions(userId);
+  const { items, source } = await generatePersonalizedSuggestions({
+    cards,
+    excludeTitles: [],
+    seedKey: `${userId}:${dateKey}:${safeRegion}:0`,
+    region: safeRegion,
+  });
+  const nextCache = { ...prevCache, [safeRegion]: { items, source } };
+  const seenTitles = isSameDay
+    ? [
+        ...new Set([
+          ...(rec.seenTitles || []),
+          ...items.map((i) => i.title),
+        ]),
+      ]
+    : items.map((i) => i.title);
+  const refreshCount = isSameDay ? Number(rec.refreshCount || 0) : 0;
+
+  const next = {
+    userId: String(userId),
+    dateKey,
+    region: safeRegion,
+    items,
+    seenTitles,
+    refreshCount,
+    source,
+    regionCache: nextCache,
+  };
+  if (rec) {
+    Object.assign(rec, next);
+  } else {
+    store.dailySuggestions.push(next);
+    rec = next;
+  }
+  saveMemoryStore();
   return rec;
 };
 
@@ -869,11 +960,20 @@ export const getDailySuggestions = async (req, res) => {
   try {
     const tz = parseTzOffsetMinutes(req.query?.tz);
     const dateKey = getDateKeyForTz(tz);
-    const record = await getOrCreateDailySuggestionRecord(req.userId, dateKey);
+    const region = await resolveAndPersistUserRegion(
+      req.userId,
+      req.query?.region
+    );
+    const record = await getOrCreateDailySuggestionRecord(
+      req.userId,
+      dateKey,
+      region
+    );
 
     return res.status(200).json({
       items: record.items,
       source: record.source || "smart",
+      region,
       quota: buildSuggestionQuota(record, dateKey),
     });
   } catch (error) {
@@ -888,13 +988,22 @@ export const refreshDailySuggestions = async (req, res) => {
   try {
     const tz = parseTzOffsetMinutes(req.body?.tz ?? req.query?.tz);
     const dateKey = getDateKeyForTz(tz);
-    const record = await getOrCreateDailySuggestionRecord(req.userId, dateKey);
+    const region = await resolveAndPersistUserRegion(
+      req.userId,
+      req.body?.region ?? req.query?.region
+    );
+    const record = await getOrCreateDailySuggestionRecord(
+      req.userId,
+      dateKey,
+      region
+    );
 
     if (Number(record.refreshCount || 0) >= FREE_DAILY_REFRESH_LIMIT) {
       return res.status(402).json({
         message:
           "Hôm nay bạn đã dùng hết 1/1 lượt đổi gợi ý miễn phí. Lượt đổi thứ 2 trở đi thuộc gói Pro (tạm khóa vì chưa mở thanh toán) — lượt miễn phí sẽ tự reset vào ngày mai.",
         code: "PRO_REQUIRED",
+        region,
         quota: buildSuggestionQuota(record, dateKey),
       });
     }
@@ -908,11 +1017,18 @@ export const refreshDailySuggestions = async (req, res) => {
     const { items, source } = await generatePersonalizedSuggestions({
       cards,
       excludeTitles,
-      seedKey: `${req.userId}:${dateKey}:${nextCount}`,
+      seedKey: `${req.userId}:${dateKey}:${region}:${nextCount}`,
+      region,
     });
     const seenTitles = [
       ...new Set([...(record.seenTitles || []), ...items.map((i) => i.title)]),
     ];
+    const nextCache = {
+      ...(record.regionCache && typeof record.regionCache === "object"
+        ? record.regionCache
+        : {}),
+      [region]: { items, source },
+    };
 
     if (isMongoConnected()) {
       await DailySuggestion.findOneAndUpdate(
@@ -920,26 +1036,31 @@ export const refreshDailySuggestions = async (req, res) => {
         {
           $set: {
             dateKey,
+            region,
             items,
             seenTitles,
             refreshCount: nextCount,
             source,
+            regionCache: nextCache,
           },
         },
         { upsert: true, new: true }
       );
     } else {
       record.dateKey = dateKey;
+      record.region = region;
       record.items = items;
       record.seenTitles = seenTitles;
       record.refreshCount = nextCount;
       record.source = source;
+      record.regionCache = nextCache;
       saveMemoryStore();
     }
 
     return res.status(200).json({
       items,
       source,
+      region,
       quota: buildSuggestionQuota({ dateKey, refreshCount: nextCount }, dateKey),
     });
   } catch (error) {

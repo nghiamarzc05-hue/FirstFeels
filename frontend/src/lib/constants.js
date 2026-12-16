@@ -34,11 +34,18 @@ export const CATEGORY_COLORS = {
   "Khác": "var(--ink-3)",
 };
 
+export const SUGGESTION_REGIONS = [
+  { code: "VN", label: "Việt Nam", short: "Việt Nam" },
+  { code: "JP", label: "Nhật Bản", short: "Nhật Bản" },
+  { code: "ABROAD", label: "Nước ngoài khác", short: "Nước ngoài" },
+  { code: "GLOBAL", label: "Chung (mọi nơi)", short: "Mọi nơi" },
+];
+
 export const FIRST_SUGGESTIONS = [
   {
-    topic: "Đời sống ở Nhật",
-    title: "Lần đầu tự đi chợ hoặc siêu thị đêm ở khu mới",
-    imagined: "Tưởng sẽ ngại khi không biết tên món bằng tiếng Nhật",
+    topic: "Cuộc sống",
+    title: "Lần đầu tự pha một ly cà phê hoặc trà tại nhà tỉ mỉ như ngoài quán",
+    imagined: "Tưởng pha ở nhà mùi vị không thể nào ngon bằng tiệm được",
   },
   {
     topic: "Học tập",

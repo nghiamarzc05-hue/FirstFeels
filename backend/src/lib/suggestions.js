@@ -1,5 +1,10 @@
 export const FREE_DAILY_REFRESH_LIMIT = 1;
 
+export const VALID_REGIONS = ["VN", "JP", "ABROAD", "GLOBAL"];
+
+export const normalizeRegion = (val) =>
+  VALID_REGIONS.includes(val) ? val : "VN";
+
 export const ALLOWED_TOPICS = [
   "Học tập",
   "Đi làm",
@@ -84,10 +89,11 @@ export const SUGGESTION_BANK = [
   {
     topic: "Đi làm",
     title: "Lần đầu viết một email hoặc tin nhắn công việc thật chỉn chu không cần nhờ ai sửa",
-    imagined: "Lo dùng sai kính ngữ hoặc câu chữ chưa tự nhiên",
+    imagined: "Lo câu chữ chưa chuyên nghiệp hoặc viết chưa tự nhiên",
   },
   {
     topic: "Du lịch",
+    regions: ["JP", "ABROAD"],
     title: "Lần đầu đi một chuyến tàu địa phương không xem trước bản đồ từng chặng",
     imagined: "Sợ lạc đường và mất cả buổi chiều",
   },
@@ -377,7 +383,7 @@ export const SUGGESTION_BANK = [
   {
     topic: "Đi làm",
     title: "Lần đầu chủ động đổi không khí bằng cách đi bộ một đoạn về nhà sau ca làm căng thẳng",
-    imagined: "Nghĩ đi làm mệt rồi chỉ muốn lên tàu về thẳng cho nhanh",
+    imagined: "Nghĩ đi làm mệt rồi chỉ muốn về thẳng nhà cho nhanh",
   },
   {
     topic: "Đi làm",
@@ -392,6 +398,7 @@ export const SUGGESTION_BANK = [
   // +15 Du lịch (tổng 20)
   {
     topic: "Du lịch",
+    regions: ["JP", "ABROAD"],
     title: "Lần đầu xuống nhầm hoặc xuống đại một trạm tàu nhỏ chỉ vì thấy khung cảnh bên ngoài đẹp",
     imagined: "Sợ tốn tiền vé và không biết quanh ga nhỏ có gì để xem",
   },
@@ -617,6 +624,218 @@ export const SUGGESTION_BANK = [
     title: "Lần đầu viết một lá thư gửi cho chính mình của 6 tháng sau và cất vào một thẻ riêng tư",
     imagined: "Ngại viết cho bản thân vì không biết 6 tháng nữa mình có thấy ngượng khi đọc lại",
   },
+  // +20 gợi ý riêng cho bối cảnh Việt Nam (VN)
+  {
+    topic: "Cuộc sống",
+    regions: ["VN"],
+    title: "Lần đầu dậy sớm ra chợ truyền thống tự chọn mua đồ nấu bữa cơm trưa",
+    imagined: "Sợ đi chợ sáng không biết trả giá hay chọn đồ tươi ngon",
+  },
+  {
+    topic: "Cuộc sống",
+    regions: ["VN"],
+    title: "Lần đầu ngồi uống cà phê sáng ở một quán vỉa hè yên tĩnh và đọc sách một mình",
+    imagined: "Nghĩ ngồi quán một mình giữa phố xá tấp nập sẽ hơi lạc lõng",
+  },
+  {
+    topic: "Cuộc sống",
+    regions: ["VN"],
+    title: "Lần đầu ghé một quán phở hoặc bún bình dân ăn sáng một mình trước giờ làm",
+    imagined: "Ngại ăn hàng một mình rồi lại vội vàng cho xong bữa",
+  },
+  {
+    topic: "Cuộc sống",
+    regions: ["VN"],
+    title: "Lần đầu đi xe buýt công cộng một tuyến mới thay vì chạy xe máy hay gọi xe công nghệ",
+    imagined: "Lo lỡ bến hoặc ngồi xe buýt lâu hơn bình thường",
+  },
+  {
+    topic: "Cuộc sống",
+    regions: ["VN"],
+    title: "Lần đầu mang túi vải tự đi chợ hoặc siêu thị để giảm hẳn túi nilon trong một ngày",
+    imagined: "Sợ quên túi ở nhà hoặc ngại lỉnh kỉnh khi xách nhiều món",
+  },
+  {
+    topic: "Du lịch",
+    regions: ["VN"],
+    title: "Lần đầu chạy xe hoặc đi bộ dạo quanh hồ hoặc công viên trung tâm lúc 6 giờ sáng",
+    imagined: "Tưởng sáng sớm trời còn ngái ngủ sẽ chẳng có sức ra khỏi nhà",
+  },
+  {
+    topic: "Du lịch",
+    regions: ["VN"],
+    title: "Lần đầu tự mua vé ghé thăm một bảo tàng hoặc di tích ngay trong thành phố mình ở",
+    imagined: "Nghĩ chỗ gần nhà thì đi lúc nào chẳng được nên cứ lần lữa mãi",
+  },
+  {
+    topic: "Du lịch",
+    regions: ["VN"],
+    title: "Lần đầu đi một cung đường ngoại ô gần thành phố trong buổi sáng cuối tuần",
+    imagined: "Sợ đi gần vậy không có gì mới mẻ đáng để xách ba lô lên",
+  },
+  {
+    topic: "Du lịch",
+    regions: ["VN"],
+    title: "Lần đầu tìm đến một tiệm trà hoặc khu phố cũ để ngắm kiến trúc xưa và chụp ảnh",
+    imagined: "Lo đi vào khu cũ sẽ chật hẹp hoặc khó tìm chỗ gửi xe",
+  },
+  {
+    topic: "Học tập",
+    regions: ["VN"],
+    title: "Lần đầu đăng ký tham gia một buổi workshop cuối tuần hoặc chia sẻ cộng đồng tại thành phố",
+    imagined: "Sợ đi một mình giữa phòng toàn người lạ sẽ bị khớp",
+  },
+  {
+    topic: "Học tập",
+    regions: ["VN"],
+    title: "Lần đầu đến thư viện công cộng hoặc không gian đọc sách ở địa phương ngồi học cả buổi",
+    imagined: "Nghĩ tìm chỗ ngồi và làm thẻ thư viện sẽ mất nhiều thủ tục",
+  },
+  {
+    topic: "Học tập",
+    regions: ["VN"],
+    title: "Lần đầu tự luyện nói tiếng Anh hoặc ngoại ngữ 15 phút với bạn bè cùng mục tiêu",
+    imagined: "Ngại nói sai phát âm trước mặt người quen",
+  },
+  {
+    topic: "Đi làm",
+    regions: ["VN"],
+    title: "Lần đầu chủ động hẹn một buổi cà phê trưa trò chuyện cùng đồng nghiệp phòng khác",
+    imagined: "Sợ rủ đột ngột sẽ khiến người ta thấy gượng gạo",
+  },
+  {
+    topic: "Đi làm",
+    regions: ["VN"],
+    title: "Lần đầu đi làm sớm hơn 20 phút để thưởng thức bữa sáng đàng hoàng gần công ty",
+    imagined: "Quen ngủ nướng tới sát giờ rồi chạy vội cho kịp chấm công",
+  },
+  {
+    topic: "Đi làm",
+    regions: ["VN"],
+    title: "Lần đầu chủ động trình bày ý tưởng của mình trong cuộc họp nhóm thay vì chỉ ngồi nghe",
+    imagined: "Lo ý kiến chưa đủ hay hoặc bị hỏi vặn lại giữa phòng họp",
+  },
+  {
+    topic: "Con người",
+    regions: ["VN"],
+    title: "Lần đầu tự tay mua một món quà nhỏ hoặc bó hoa bình dị mang về tặng ba mẹ không nhân dịp gì",
+    imagined: "Ngại tặng bất ngờ vì sợ ở nhà lại hỏi sao tự nhiên bày vẽ",
+  },
+  {
+    topic: "Con người",
+    regions: ["VN"],
+    title: "Lần đầu hẹn gặp lại một người bạn học cũ ở quán ăn thời sinh viên",
+    imagined: "Sợ lâu không gặp ngồi xuống sẽ thiếu chuyện để nói",
+  },
+  {
+    topic: "Con người",
+    regions: ["VN"],
+    title: "Lần đầu chủ động tham gia một hoạt động thiện nguyện hoặc dọn sạch góc phố cuối tuần",
+    imagined: "Lo mình không quen ai trong nhóm sẽ khó hòa nhập",
+  },
+  {
+    topic: "Cuộc sống",
+    regions: ["VN"],
+    title: "Lần đầu thử nấu một món đặc sản vùng miền khác tại căn bếp nhà mình",
+    imagined: "Tưởng gia vị khó kiếm và nấu ra không chuẩn vị",
+  },
+  {
+    topic: "Du lịch",
+    regions: ["VN"],
+    title: "Lần đầu đi ăn một quán chè hoặc ăn vặt tối khuya ở con hẻm nổi tiếng của khu phố",
+    imagined: "Ngại chui vào hẻm nhỏ ban đêm và sợ đông phải đợi bàn",
+  },
+  // +15 gợi ý riêng cho bối cảnh Nước ngoài khác (ABROAD)
+  {
+    topic: "Cuộc sống",
+    regions: ["ABROAD"],
+    title: "Lần đầu tự đi siêu thị bản xứ đọc nhãn thành phần bằng ngoại ngữ để chọn món nấu ăn",
+    imagined: "Sợ mua nhầm gia vị hoặc mất cả tiếng đứng dịch từng gói đồ",
+  },
+  {
+    topic: "Cuộc sống",
+    regions: ["ABROAD"],
+    title: "Lần đầu tự tìm đến chợ Á gần khu sống mua nguyên liệu nấu một bữa cơm vị quê nhà",
+    imagined: "Lo đường xa khó tìm và giá đồ nhập khẩu hơi đắt",
+  },
+  {
+    topic: "Cuộc sống",
+    regions: ["ABROAD"],
+    title: "Lần đầu tự đặt lịch và đi khám sức khỏe hoặc mua thuốc tại nhà thuốc ở nước ngoài",
+    imagined: "Sợ không mô tả chính xác triệu chứng bằng tiếng địa phương",
+  },
+  {
+    topic: "Cuộc sống",
+    regions: ["ABROAD"],
+    title: "Lần đầu tự xử lý một thủ tục ngân hàng, bưu điện hoặc hành chính ở thành phố mới",
+    imagined: "Lo nhân viên nói nhanh làm mình nghe không kịp rồi điền sai giấy tờ",
+  },
+  {
+    topic: "Cuộc sống",
+    regions: ["ABROAD"],
+    title: "Lần đầu tự cắt tóc hoặc sử dụng một dịch vụ sinh hoạt địa phương không có người quen đi cùng",
+    imagined: "Ngại diễn tả kiểu mình muốn khiến kết quả không như ý",
+  },
+  {
+    topic: "Đi làm",
+    regions: ["ABROAD"],
+    title: "Lần đầu tham gia trò chuyện giờ nghỉ trưa cùng đồng nghiệp quốc tế bằng ngoại ngữ",
+    imagined: "Sợ bắt không kịp chuyện đùa của mọi người rồi ngồi im lạc lõng",
+  },
+  {
+    topic: "Đi làm",
+    regions: ["ABROAD"],
+    title: "Lần đầu tự gọi điện trao đổi với khách hàng hoặc đối tác địa phương bằng ngoại ngữ",
+    imagined: "Lo nghe giọng địa phương qua điện thoại bị rè và không hiểu hết ý",
+  },
+  {
+    topic: "Đi làm",
+    regions: ["ABROAD"],
+    title: "Lần đầu chủ động giới thiệu một món ăn hoặc nét văn hóa Việt Nam cho đồng nghiệp ở nước ngoài",
+    imagined: "Ngại không biết khẩu vị mọi người có hợp với món mình mang theo không",
+  },
+  {
+    topic: "Học tập",
+    regions: ["ABROAD"],
+    title: "Lần đầu tham gia thảo luận nhóm với bạn học quốc tế và mạnh dạn nêu góc nhìn riêng",
+    imagined: "Sợ nói chậm hơn các bạn bản xứ nên bị ngắt lời giữa chừng",
+  },
+  {
+    topic: "Học tập",
+    regions: ["ABROAD"],
+    title: "Lần đầu chủ động đến giờ gặp riêng giảng viên hoặc cố vấn học tập để hỏi bài",
+    imagined: "Ngại hỏi những câu cơ bản sẽ bị đánh giá là chưa chuẩn bị kỹ",
+  },
+  {
+    topic: "Du lịch",
+    regions: ["ABROAD"],
+    title: "Lần đầu tự bắt xe buýt hoặc tàu điện đi khám phá một thị trấn lân cận cuối tuần",
+    imagined: "Sợ lỡ chuyến về muộn hoặc nhầm tuyến ở trạm trung chuyển",
+  },
+  {
+    topic: "Du lịch",
+    regions: ["ABROAD"],
+    title: "Lần đầu đi dạo chợ nông sản cuối tuần (farmers market) và trò chuyện với người bán hàng địa phương",
+    imagined: "Nghĩ chỉ đi xem cho biết chứ không biết mua gì mang về",
+  },
+  {
+    topic: "Con người",
+    regions: ["ABROAD"],
+    title: "Lần đầu chủ động bắt chuyện làm quen với một người bạn bản xứ cùng lớp hoặc cùng khu ở",
+    imagined: "Sợ khác biệt văn hóa làm hai bên nói vài câu rồi bí chủ đề",
+  },
+  {
+    topic: "Con người",
+    regions: ["ABROAD"],
+    title: "Lần đầu mời bạn bè quốc tế hoặc bạn đồng hương qua phòng nấu chung một bữa tối ấm cúng",
+    imagined: "Lo phòng nhỏ và nấu không kịp món khiến mọi người phải chờ",
+  },
+  {
+    topic: "Cuộc sống",
+    regions: ["ABROAD"],
+    title: "Lần đầu đi dạo một mình vào buổi chiều cuối tuần để ghi nhớ tên những con đường quanh khu mới",
+    imagined: "Tưởng nơi đất khách quê người đi bộ một mình sẽ thấy cô đơn lắm",
+  },
 ];
 
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -649,7 +868,33 @@ const simpleHash = (str) => {
   return h >>> 0;
 };
 
-const pickSmartSuggestions = ({ cards = [], excludeTitles = [], seedKey = "" }) => {
+const getItemRegions = (item) => {
+  if (Array.isArray(item?.regions)) return item.regions;
+  if (item?.topic === "Đời sống ở Nhật") return ["JP"];
+  return null;
+};
+
+const isAllowedForRegion = (item, region = "VN") => {
+  const safeRegion = normalizeRegion(region);
+  if (safeRegion !== "JP" && item?.topic === "Đời sống ở Nhật") return false;
+  const itemRegions = getItemRegions(item);
+  if (safeRegion === "GLOBAL") return !itemRegions;
+  return !itemRegions || itemRegions.includes(safeRegion);
+};
+
+const toPublicItem = (item) => ({
+  topic: item.topic,
+  title: item.title,
+  imagined: item.imagined,
+});
+
+const pickSmartSuggestions = ({
+  cards = [],
+  excludeTitles = [],
+  seedKey = "",
+  region = "VN",
+}) => {
+  const safeRegion = normalizeRegion(region);
   const excludedSet = new Set(excludeTitles.map(normalizeTitle));
   const triedSet = new Set(cards.map((c) => normalizeTitle(c.title)));
 
@@ -659,19 +904,33 @@ const pickSmartSuggestions = ({ cards = [], excludeTitles = [], seedKey = "" }) 
     topicCounts.set(t, (topicCounts.get(t) || 0) + 1);
   }
 
-  let pool = SUGGESTION_BANK.filter(
-    (s) => !excludedSet.has(normalizeTitle(s.title)) && !triedSet.has(normalizeTitle(s.title))
+  const regionalBank = SUGGESTION_BANK.filter((s) =>
+    isAllowedForRegion(s, safeRegion)
+  );
+  let pool = regionalBank.filter(
+    (s) =>
+      !excludedSet.has(normalizeTitle(s.title)) &&
+      !triedSet.has(normalizeTitle(s.title))
   );
   if (pool.length < 3) {
-    pool = SUGGESTION_BANK.filter((s) => !excludedSet.has(normalizeTitle(s.title)));
+    pool = regionalBank.filter(
+      (s) => !excludedSet.has(normalizeTitle(s.title))
+    );
   }
   if (pool.length < 3) {
-    pool = [...SUGGESTION_BANK];
+    pool = [...regionalBank];
   }
 
-  // Sắp xếp ưu tiên chủ đề người dùng ít thử nhất + trộn deterministic theo seedKey
+  // Sắp xếp ưu tiên trải nghiệm đặc thù của vùng đang chọn + chủ đề ít thử + trộn deterministic theo seedKey
   const ranked = [...pool].sort((a, b) => {
-    const countDiff = (topicCounts.get(a.topic) || 0) - (topicCounts.get(b.topic) || 0);
+    const aSpec =
+      safeRegion !== "GLOBAL" && getItemRegions(a)?.includes(safeRegion) ? 0 : 1;
+    const bSpec =
+      safeRegion !== "GLOBAL" && getItemRegions(b)?.includes(safeRegion) ? 0 : 1;
+    if (aSpec !== bSpec) return aSpec - bSpec;
+
+    const countDiff =
+      (topicCounts.get(a.topic) || 0) - (topicCounts.get(b.topic) || 0);
     if (countDiff !== 0) return countDiff;
     const ha = simpleHash(`${seedKey}:${a.title}`);
     const hb = simpleHash(`${seedKey}:${b.title}`);
@@ -683,14 +942,14 @@ const pickSmartSuggestions = ({ cards = [], excludeTitles = [], seedKey = "" }) 
   for (const item of ranked) {
     if (picked.length >= 3) break;
     if (!usedTopics.has(item.topic)) {
-      picked.push({ ...item });
+      picked.push(toPublicItem(item));
       usedTopics.add(item.topic);
     }
   }
   for (const item of ranked) {
     if (picked.length >= 3) break;
     if (!picked.some((p) => p.title === item.title)) {
-      picked.push({ ...item });
+      picked.push(toPublicItem(item));
     }
   }
 
@@ -722,13 +981,30 @@ const MOOD_ANGLES = [
   "tò mò thử một thói quen mới mẻ chỉ mất 15-30 phút",
 ];
 
-const pickPromptVariety = (seedKey = "") => {
-  const coreTopics = ALLOWED_TOPICS.filter((t) => t !== "Khác");
+const REGION_PROMPTS = {
+  VN: "Ngữ cảnh BẮT BUỘC: Người dùng đang sống tại VIỆT NAM. Hãy gợi ý trải nghiệm gắn với đời sống hằng ngày, phố phường, quán xá, học tập, công việc ở Việt Nam. TUYỆT ĐỐI KHÔNG nhắc đến Nhật Bản, tiếng Nhật, konbini, Shinkansen, yên Nhật hay văn hóa Nhật.",
+  JP: "Ngữ cảnh BẮT BUỘC: Người dùng đang sống, học tập hoặc làm việc tại NHẬT BẢN. Có thể gợi ý trải nghiệm phù hợp đời sống ở Nhật nhưng vẫn nhẹ nhàng, gần gũi.",
+  ABROAD:
+    "Ngữ cảnh BẮT BUỘC: Người Việt đang sống, học tập hoặc làm việc ở NƯỚC NGOÀI (như Mỹ, Âu, Úc, Hàn Quốc, Singapore… — KHÔNG phải Nhật Bản). TUYỆT ĐỐI KHÔNG nhắc đến Nhật Bản hay tiếng Nhật.",
+  GLOBAL:
+    "Ngữ cảnh BẮT BUỘC: Gợi ý CHUNG cho người dùng ở bất kỳ đâu trên thế giới, không gắn với đặc thù văn hóa hay phương tiện riêng của quốc gia nào (TUYỆT ĐỐI KHÔNG nhắc đến Nhật Bản).",
+};
+
+const JAPAN_CONTEXT_REGEX =
+  /nhật bản|tiếng nhật|ở nhật|kiểu nhật|người nhật|konbini|shinkansen|onsen|sento|ramen|izakaya|shiyakusho|yukata|ekiben|matsuri|100 yên|yên nhật/i;
+
+const pickPromptVariety = (seedKey = "", region = "VN") => {
+  const safeRegion = normalizeRegion(region);
+  const coreTopics = ALLOWED_TOPICS.filter(
+    (t) => t !== "Khác" && (safeRegion === "JP" || t !== "Đời sống ở Nhật")
+  );
   const h = simpleHash(seedKey || String(Math.random()));
   const pickedTopics = [];
   let idx = h % coreTopics.length;
   for (let i = 0; i < 3; i += 1) {
-    pickedTopics.push(coreTopics[(idx + i * (1 + (h % 2))) % coreTopics.length]);
+    pickedTopics.push(
+      coreTopics[(idx + i * (1 + (h % 2))) % coreTopics.length]
+    );
   }
   const uniqueTopics = [...new Set(pickedTopics)];
   for (const t of coreTopics) {
@@ -736,14 +1012,26 @@ const pickPromptVariety = (seedKey = "") => {
     if (!uniqueTopics.includes(t)) uniqueTopics.push(t);
   }
   const angle = MOOD_ANGLES[(h >> 3) % MOOD_ANGLES.length];
-  return { targetTopics: uniqueTopics.slice(0, 3), angle, variantCode: h % 10000 };
+  return {
+    targetTopics: uniqueTopics.slice(0, 3),
+    angle,
+    variantCode: h % 10000,
+  };
 };
 
-const tryGeminiSuggestions = async ({ cards = [], excludeTitles = [], seedKey = "" }) => {
+const tryGeminiSuggestions = async ({
+  cards = [],
+  excludeTitles = [],
+  seedKey = "",
+  region = "VN",
+}) => {
   const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) return null;
 
-  const model = String(process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+  const safeRegion = normalizeRegion(region);
+  const model = String(
+    process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
+  ).trim();
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -755,10 +1043,14 @@ const tryGeminiSuggestions = async ({ cards = [], excludeTitles = [], seedKey = 
   const avoidList = [...new Set([...excludeTitles, ...cards.map((c) => c.title)])]
     .filter(Boolean)
     .slice(0, 20);
-  const { targetTopics, angle, variantCode } = pickPromptVariety(seedKey);
+  const { targetTopics, angle, variantCode } = pickPromptVariety(
+    seedKey,
+    safeRegion
+  );
 
   const prompt = [
     "Bạn là trợ lý dịu dàng của ứng dụng FirstFeels (ghi lại cảm giác 'lần đầu' trước và sau khi trải nghiệm).",
+    REGION_PROMPTS[safeRegion],
     "Hãy gợi ý ĐÚNG 3 trải nghiệm 'lần đầu' nhỏ bé, gần gũi, tích cực để người dùng thử hôm nay bằng tiếng Việt.",
     `3 gợi ý hôm nay BẮT BUỘC lần lượt thuộc đúng 3 chủ đề này: ${targetTopics.join(", ")}.`,
     `Góc tiếp cận gợi ý riêng cho phiên #${variantCode}: ${angle}. Hãy tránh các gợi ý rập khuôn quá phổ biến.`,
@@ -806,12 +1098,25 @@ const tryGeminiSuggestions = async ({ cards = [], excludeTitles = [], seedKey = 
     if (!Array.isArray(parsed)) return null;
 
     const excludedSet = new Set(excludeTitles.map(normalizeTitle));
+    const allowedForRegionTopics =
+      safeRegion === "JP"
+        ? ALLOWED_TOPICS
+        : ALLOWED_TOPICS.filter((t) => t !== "Đời sống ở Nhật");
     const valid = [];
     for (const item of parsed) {
       if (!item || typeof item !== "object") continue;
-      const topic = ALLOWED_TOPICS.includes(item.topic) ? item.topic : "Cuộc sống";
+      if (safeRegion !== "JP" && item.topic === "Đời sống ở Nhật") continue;
+      const topic = allowedForRegionTopics.includes(item.topic)
+        ? item.topic
+        : "Cuộc sống";
       const title = String(item.title || "").trim().slice(0, 120);
       const imagined = String(item.imagined || "").trim().slice(0, 200);
+      if (
+        safeRegion !== "JP" &&
+        (JAPAN_CONTEXT_REGEX.test(title) || JAPAN_CONTEXT_REGEX.test(imagined))
+      ) {
+        continue;
+      }
       if (
         title.length >= 8 &&
         imagined.length >= 8 &&
@@ -833,11 +1138,23 @@ export const generatePersonalizedSuggestions = async ({
   cards = [],
   excludeTitles = [],
   seedKey = "",
+  region = "VN",
 }) => {
-  const aiItems = await tryGeminiSuggestions({ cards, excludeTitles, seedKey });
+  const safeRegion = normalizeRegion(region);
+  const aiItems = await tryGeminiSuggestions({
+    cards,
+    excludeTitles,
+    seedKey,
+    region: safeRegion,
+  });
   if (aiItems) {
-    return { items: aiItems, source: "ai" };
+    return { items: aiItems, source: "ai", region: safeRegion };
   }
-  const smartItems = pickSmartSuggestions({ cards, excludeTitles, seedKey });
-  return { items: smartItems, source: "smart" };
+  const smartItems = pickSmartSuggestions({
+    cards,
+    excludeTitles,
+    seedKey,
+    region: safeRegion,
+  });
+  return { items: smartItems, source: "smart", region: safeRegion };
 };

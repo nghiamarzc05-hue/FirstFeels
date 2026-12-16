@@ -28,6 +28,7 @@ export const formatUser = (user) => {
       language: prefs.language || "vi",
       theme: prefs.theme || "system",
       currency: prefs.currency || "JPY",
+      region: prefs.region || "VN",
       browserReminder: Boolean(prefs.browserReminder),
     },
     createdAt: user.createdAt,
@@ -403,6 +404,9 @@ export const updateProfileAndSettings = async (req, res) => {
           currency: ["JPY", "VND", "USD"].includes(prefs.currency)
             ? prefs.currency
             : user.preferences?.currency || "JPY",
+          region: ["VN", "JP", "ABROAD", "GLOBAL"].includes(prefs.region)
+            ? prefs.region
+            : user.preferences?.region || "VN",
           browserReminder:
             typeof prefs.browserReminder === "boolean"
               ? prefs.browserReminder
@@ -454,6 +458,9 @@ export const updateProfileAndSettings = async (req, res) => {
         currency: ["JPY", "VND", "USD"].includes(prefs.currency)
           ? prefs.currency
           : curPrefs.currency || "JPY",
+        region: ["VN", "JP", "ABROAD", "GLOBAL"].includes(prefs.region)
+          ? prefs.region
+          : curPrefs.region || "VN",
         browserReminder:
           typeof prefs.browserReminder === "boolean"
             ? prefs.browserReminder

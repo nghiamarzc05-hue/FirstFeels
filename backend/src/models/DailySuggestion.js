@@ -41,6 +41,15 @@ const dailySuggestionSchema = new mongoose.Schema(
       enum: ["ai", "smart"],
       default: "smart",
     },
+    region: {
+      type: String,
+      enum: ["VN", "JP", "ABROAD", "GLOBAL"],
+      default: "VN",
+    },
+    regionCache: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {},
+    },
   },
   {
     timestamps: true,

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import api from "@/lib/axios";
-import { TOPICS, FIRST_SUGGESTIONS } from "@/lib/constants";
+import api, { USER_KEY } from "@/lib/axios";
+import {
+  TOPICS,
+  FIRST_SUGGESTIONS,
+  SUGGESTION_REGIONS,
+} from "@/lib/constants";
 import { t } from "@/lib/i18n";
 import { enqueueOfflineItem } from "@/lib/offlineQueue";
 import { MemoryBookModal } from "@/components/MemoryBookModal";
@@ -803,7 +807,7 @@ function AlbumCard({ card, onRefresh, showToast }) {
   );
 }
 
-export function FeelingsScreen({ user, showToast, lang = "vi" }) {
+export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) {
   const [cards, setCards] = useState([]);
   const [onThisDays, setOnThisDays] = useState([]);
   const [curve, setCurve] = useState({
@@ -857,6 +861,9 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
   const [loadingSuggestions, setLoadingSuggestions] = useState(true);
   const [refreshingSuggestions, setRefreshingSuggestions] = useState(false);
   const [proLockNotice, setProLockNotice] = useState(false);
+  const [suggestionRegion, setSuggestionRegion] = useState(
+    user?.preferences?.region || "VN"
+  );
 
   const fetchFeelings = useCallback(async () => {
     setLoadError("");
@@ -889,15 +896,18 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
     }
   }, [showToast]);
 
-  const fetchSuggestions = useCallback(async () => {
+  const fetchSuggestions = useCallback(async (regionOverride) => {
     setLoadingSuggestions(true);
     try {
       const tz = -new Date().getTimezoneOffset();
-      const res = await api.get("/feelings/suggestions", { params: { tz } });
+      const params = { tz };
+      if (regionOverride) params.region = regionOverride;
+      const res = await api.get("/feelings/suggestions", { params });
       if (Array.isArray(res.data?.items) && res.data.items.length > 0) {
         setDailySuggestions(res.data.items);
       }
       if (res.data?.source) setSuggestionSource(res.data.source);
+      if (res.data?.region) setSuggestionRegion(res.data.region);
       if (res.data?.quota) setSuggestionQuota(res.data.quota);
     } catch {
       // Giữ fallback gói có sẵn nếu không gọi được API
@@ -905,6 +915,20 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
       setLoadingSuggestions(false);
     }
   }, []);
+
+  const handleSelectRegion = async (nextRegion) => {
+    if (!nextRegion || nextRegion === suggestionRegion || loadingSuggestions) return;
+    setSuggestionRegion(nextRegion);
+    if (user) {
+      const nextUser = {
+        ...user,
+        preferences: { ...(user.preferences || {}), region: nextRegion },
+      };
+      localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
+      onUserUpdated?.(nextUser);
+    }
+    await fetchSuggestions(nextRegion);
+  };
 
   const handleRefreshSuggestions = async () => {
     if (refreshingSuggestions) return;
@@ -916,11 +940,15 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
     setProLockNotice(false);
     try {
       const tz = -new Date().getTimezoneOffset();
-      const res = await api.post("/feelings/suggestions/refresh", { tz });
+      const res = await api.post("/feelings/suggestions/refresh", {
+        tz,
+        region: suggestionRegion,
+      });
       if (Array.isArray(res.data?.items) && res.data.items.length > 0) {
         setDailySuggestions(res.data.items);
       }
       if (res.data?.source) setSuggestionSource(res.data.source);
+      if (res.data?.region) setSuggestionRegion(res.data.region);
       if (res.data?.quota) setSuggestionQuota(res.data.quota);
       showToast("Đã đổi 3 gợi ý mới cho hôm nay!");
     } catch (err) {
@@ -945,8 +973,16 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
 
   useEffect(() => {
     fetchFeelings();
-    fetchSuggestions();
+    fetchSuggestions(user?.preferences?.region);
   }, [fetchFeelings, fetchSuggestions]);
+
+  useEffect(() => {
+    const savedRegion = user?.preferences?.region;
+    if (savedRegion && savedRegion !== suggestionRegion) {
+      setSuggestionRegion(savedRegion);
+      fetchSuggestions(savedRegion);
+    }
+  }, [user?.preferences?.region, suggestionRegion, fetchSuggestions]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -1570,6 +1606,26 @@ export function FeelingsScreen({ user, showToast, lang = "vi" }) {
         aria-label="Gợi ý trải nghiệm lần đầu theo chủ đề"
         style={{ display: "grid", gap: 10 }}
       >
+        <div
+          className="chips"
+          role="group"
+          aria-label="Chọn khu vực gợi ý"
+          style={{ marginTop: 0, paddingBottom: 6, borderBottom: "1px dashed var(--line)" }}
+        >
+          {SUGGESTION_REGIONS.map((reg) => (
+            <button
+              key={reg.code}
+              type="button"
+              className="chip"
+              aria-pressed={suggestionRegion === reg.code}
+              disabled={loadingSuggestions || refreshingSuggestions}
+              onClick={() => handleSelectRegion(reg.code)}
+            >
+              {reg.short}
+            </button>
+          ))}
+        </div>
+
         {loadingSuggestions ? (
           <div className="empty-state loading-skeleton" role="status" aria-busy="true">
             Đang chọn gợi ý hôm nay cho bạn…

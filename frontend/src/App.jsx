@@ -362,7 +362,12 @@ export default function App() {
                 />
               )}
               {activeTab === "feelings" && (
-                <FeelingsScreen user={user} showToast={showToast} lang={lang} />
+                <FeelingsScreen
+                  user={user}
+                  onUserUpdated={(updatedUser) => setUser(updatedUser)}
+                  showToast={showToast}
+                  lang={lang}
+                />
               )}
               {activeTab === "diary" && (
                 <DiaryScreen showToast={showToast} lang={lang} />

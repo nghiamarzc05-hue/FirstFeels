@@ -1,6 +1,6 @@
 import { useState } from "react";
 import api, { USER_KEY } from "@/lib/axios";
-import { CURRENCIES } from "@/lib/constants";
+import { CURRENCIES, SUGGESTION_REGIONS } from "@/lib/constants";
 import { t } from "@/lib/i18n";
 
 export function SettingsModal({
@@ -22,6 +22,9 @@ export function SettingsModal({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [draftCurrency, setDraftCurrency] = useState(currency);
+  const [draftRegion, setDraftRegion] = useState(
+    user?.preferences?.region || "VN"
+  );
   const [saving, setSaving] = useState(false);
 
   const handleToggleBrowserReminder = async () => {
@@ -65,6 +68,7 @@ export function SettingsModal({
           language: lang,
           theme,
           currency: draftCurrency,
+          region: draftRegion,
           browserReminder,
         },
       });
@@ -159,6 +163,20 @@ export function SettingsModal({
               </select>
             </div>
           )}
+          <div className="full">
+            <label htmlFor="set-region">Khu vực gợi ý</label>
+            <select
+              id="set-region"
+              value={draftRegion}
+              onChange={(e) => setDraftRegion(e.target.value)}
+            >
+              {SUGGESTION_REGIONS.map((r) => (
+                <option key={r.code} value={r.code}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="settings-group-title">Thông báo &amp; Riêng tư</div>

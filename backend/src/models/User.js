@@ -30,6 +30,7 @@ const userSchema = new mongoose.Schema(
       language: { type: String, enum: ["vi", "ja", "en"], default: "vi" },
       theme: { type: String, enum: ["system", "light", "dark"], default: "system" },
       currency: { type: String, enum: ["JPY", "VND", "USD"], default: "JPY" },
+      region: { type: String, enum: ["VN", "JP", "ABROAD", "GLOBAL"], default: "VN" },
       browserReminder: { type: Boolean, default: false },
     },
     pushSubscriptions: {
