@@ -821,6 +821,7 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
   const [bookOpen, setBookOpen] = useState(false);
   const [circles, setCircles] = useState([]);
   const [circleInvites, setCircleInvites] = useState([]);
+  const [joinedCircles, setJoinedCircles] = useState([]);
   const [showCircleManager, setShowCircleManager] = useState(false);
   const [newCircleName, setNewCircleName] = useState("");
   const [newCircleEmails, setNewCircleEmails] = useState("");
@@ -888,6 +889,7 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
       );
       setCircles(circleRes.data.circles || []);
       setCircleInvites(circleRes.data.invites || []);
+      setJoinedCircles(circleRes.data.joinedCircles || []);
     } catch (err) {
       const msg =
         err.response?.data?.message || "Không tải được danh sách thẻ cảm xúc";
@@ -1057,6 +1059,16 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
       showToast(
         err.response?.data?.message || "Không xử lý được lời mời vòng tròn"
       );
+    }
+  };
+
+  const handleLeaveCircle = async (circleId, circleName) => {
+    try {
+      const res = await api.post(`/circles/${circleId}/leave`);
+      showToast(res.data?.message || `Đã rời vòng tròn “${circleName}”`);
+      fetchFeelings();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không thể rời vòng tròn lúc này");
     }
   };
 
@@ -1545,6 +1557,45 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
                           Chấp nhận
                         </button>
                       </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {joinedCircles.length > 0 && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    paddingTop: 10,
+                    borderTop: "1px dashed var(--line)",
+                    display: "grid",
+                    gap: 8,
+                  }}
+                >
+                  <span style={{ fontSize: 12.5, fontWeight: 700 }}>
+                    Vòng tròn bạn đang tham gia:
+                  </span>
+                  {joinedCircles.map((jc) => (
+                    <div
+                      key={jc._id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span style={{ fontSize: 13 }}>
+                        <strong>{jc.name}</strong> · của {jc.ownerName}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-subtle"
+                        onClick={() => handleLeaveCircle(jc._id, jc.name)}
+                      >
+                        Rời vòng tròn
+                      </button>
                     </div>
                   ))}
                 </div>

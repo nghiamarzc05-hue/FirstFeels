@@ -295,6 +295,7 @@ export default function App() {
   }, [activeTab, user, fetchNotifications, refreshTaskCount]);
 
   const handleLogout = () => {
+    api.post("/auth/logout").catch(() => {});
     clearOfflineQueue(userIdRef.current);
     setOfflineCount(0);
     localStorage.removeItem(TOKEN_KEY);

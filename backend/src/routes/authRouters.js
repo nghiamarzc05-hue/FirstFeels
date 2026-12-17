@@ -7,6 +7,7 @@ import {
   getAuthConfig,
   updateProfileAndSettings,
   savePushSubscription,
+  logout,
 } from "../controllers/authControllers.js";
 import { requireAuth } from "../middleware/auth.js";
 import {
@@ -24,5 +25,6 @@ router.get("/config", getAuthConfig);
 router.get("/me", requireAuth, getMe);
 router.patch("/me", requireAuth, updateProfileAndSettings);
 router.post("/push-subscribe", requireAuth, savePushSubscription);
+router.post("/logout", requireAuth, logout);
 
 export default router;

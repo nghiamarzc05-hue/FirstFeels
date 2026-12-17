@@ -24,6 +24,13 @@ if (!getJwtSecret()) {
   if (!process.env.VERCEL) {
     process.exit(1);
   }
+} else if (
+  process.env.NODE_ENV === "production" &&
+  getJwtSecret().length < 16
+) {
+  console.warn(
+    "[FirstFeels] CẢNH BÁO BẢO MẬT: JWT_SECRET đang ngắn hơn 16 ký tự."
+  );
 }
 
 const PORT = process.env.PORT || 5001;
@@ -93,6 +100,16 @@ app.get("/api/health", (req, res) => {
     app: "FirstFeels",
     mode: hasMongo ? "mongodb" : "in-memory",
   });
+});
+
+app.use("/api", (req, res, next) => {
+  if (req.path === "/health") return next();
+  if (!getJwtSecret()) {
+    return res.status(500).json({
+      message: "Thiếu cấu hình JWT_SECRET trên máy chủ.",
+    });
+  }
+  return next();
 });
 
 app.use("/api/auth", authRouter);
