@@ -214,6 +214,29 @@ export function SettingsModal({
           </div>
         </div>
 
+        <div className="pwa-status-card" role="note">
+          <img
+            src="/icon-192.png"
+            alt=""
+            width="36"
+            height="36"
+            style={{ borderRadius: 11, flex: "none", marginTop: 2 }}
+          />
+          <div>
+            {(typeof window !== "undefined" &&
+              (window.matchMedia?.("(display-mode: standalone)").matches ||
+                window.navigator.standalone === true)) ? (
+              <span className="pwa-status-badge">✓ Đang mở dạng ứng dụng (Standalone)</span>
+            ) : (
+              <span className="pwa-status-badge">Cài đặt ứng dụng (PWA)</span>
+            )}
+            <strong>Thêm FirstFeels vào màn hình chính</strong>
+            <span>
+              iPhone Safari: bấm <strong>Chia sẻ (□↑)</strong> → <strong>Thêm vào MH chính</strong>. Android / Chrome: mở menu <strong>⋮</strong> → <strong>Cài đặt ứng dụng</strong> để mở toàn màn hình không thanh địa chỉ.
+            </span>
+          </div>
+        </div>
+
         <div className="settings-section-divider">
           <div className="settings-group-title">Bảo mật</div>
           <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>

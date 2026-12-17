@@ -11,6 +11,9 @@
   "background_color": "#fbf6f4",
   "theme_color": "#cb5d76",
   "lang": "vi",
+  "dir": "ltr",
+  "categories": ["lifestyle", "productivity", "personalization"],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icon-192.png",
