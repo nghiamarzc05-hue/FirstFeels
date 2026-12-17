@@ -8,7 +8,7 @@ export const TRANSLATIONS = {
     navShare: "Chia sẻ",
     navManage: "Quản lý",
     navDashboard: "Dashboard",
-    mainBadge: "MỤC CHÍNH",
+    mainBadge: "MAIN",
     exportBtn: "Xuất",
     settingsBtn: "Cài đặt",
     logoutBtn: "Thoát",
