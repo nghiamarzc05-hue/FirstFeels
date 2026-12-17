@@ -17,7 +17,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
   const [googleLoadError, setGoogleLoadError] = useState("");
   const googleBtnRef = useRef(null);
   const googleCallbackRef = useRef(null);
-  const lastGoogleWidthRef = useRef(0);
+  const initializedClientIdRef = useRef("");
 
   useEffect(() => {
     let alive = true;
@@ -78,40 +78,25 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
     let alive = true;
     setGoogleLoadError("");
 
-    const measureGoogleWidth = () => {
-      const slot = googleBtnRef.current;
-      if (!slot) return 280;
-      const rectW = slot.getBoundingClientRect?.().width || 0;
-      const parentW = slot.parentElement?.getBoundingClientRect?.().width || 0;
-      const raw = rectW || parentW || 280;
-      return Math.max(200, Math.min(400, Math.floor(raw)));
-    };
-
-    const renderGoogleButton = (force = false) => {
+    const renderGoogleButton = () => {
       if (!alive || !googleBtnRef.current || !window.google?.accounts?.id) return;
       try {
-        const btnWidth = measureGoogleWidth();
-        if (
-          !force &&
-          lastGoogleWidthRef.current &&
-          Math.abs(btnWidth - lastGoogleWidthRef.current) < 4
-        ) {
-          return;
-        }
-        lastGoogleWidthRef.current = btnWidth;
-
         const isDark =
           document.documentElement.dataset.theme === "dark" ||
           (document.documentElement.dataset.theme !== "light" &&
             window.matchMedia?.("(prefers-color-scheme: dark)").matches);
 
-        googleBtnRef.current.innerHTML = "";
-        window.google.accounts.id.initialize({
-          client_id: googleConfig.clientId,
-          callback: (resp) => googleCallbackRef.current?.(resp),
-          auto_select: false,
-          cancel_on_tap_outside: true,
-        });
+        if (initializedClientIdRef.current !== googleConfig.clientId) {
+          window.google.accounts.id.initialize({
+            client_id: googleConfig.clientId,
+            callback: (resp) => googleCallbackRef.current?.(resp),
+            auto_select: false,
+            cancel_on_tap_outside: true,
+          });
+          initializedClientIdRef.current = googleConfig.clientId;
+        }
+
+        googleBtnRef.current.replaceChildren();
         window.google.accounts.id.renderButton(googleBtnRef.current, {
           type: "standard",
           theme: isDark ? "filled_black" : "outline",
@@ -119,7 +104,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
           shape: "pill",
           text: "continue_with",
           logo_alignment: "left",
-          width: btnWidth,
+          width: 300,
           locale: lang === "ja" ? "ja" : lang === "en" ? "en" : "vi",
         });
       } catch (err) {
@@ -132,18 +117,10 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
       }
     };
 
-    let resizeObs = null;
-    if (typeof ResizeObserver !== "undefined" && googleBtnRef.current) {
-      const target = googleBtnRef.current.parentElement || googleBtnRef.current;
-      resizeObs = new ResizeObserver(() => renderGoogleButton(false));
-      resizeObs.observe(target);
-    }
-
     if (window.google?.accounts?.id) {
-      renderGoogleButton(true);
+      renderGoogleButton();
       return () => {
         alive = false;
-        resizeObs?.disconnect();
       };
     }
 
@@ -157,7 +134,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
       document.head.appendChild(script);
     }
 
-    const onLoad = () => renderGoogleButton(true);
+    const onLoad = () => renderGoogleButton();
     const onError = () => {
       if (alive) {
         setGoogleLoadError(
@@ -171,7 +148,6 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
 
     return () => {
       alive = false;
-      resizeObs?.disconnect();
       script.removeEventListener("load", onLoad);
       script.removeEventListener("error", onError);
     };
