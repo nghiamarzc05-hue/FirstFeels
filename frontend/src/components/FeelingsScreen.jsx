@@ -1525,8 +1525,7 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
                       }
                       onClick={() => toggleCircleSelection(c._id)}
                     >
-                      {c.name} ({c.memberIds?.length || 0}
-                      {c.pendingCount > 0 ? ` · ${c.pendingCount} chờ` : ""})
+                      {c.name} ({c.memberIds?.length || 0})
                     </button>
                   ))}
                 </div>

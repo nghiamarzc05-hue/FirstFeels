@@ -89,7 +89,6 @@ export const getMyCircles = async (req, res) => {
         _id: String(c._id),
         name: c.name,
         memberIds: (c.memberIds || []).map(String),
-        pendingCount: (c.pendingMemberIds || []).length,
         members: (c.memberIds || [])
           .map((id) => displayMap.get(String(id)))
           .filter(Boolean),
