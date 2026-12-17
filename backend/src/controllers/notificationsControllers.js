@@ -53,6 +53,44 @@ export const pushNotification = async ({
   return item;
 };
 
+export const removeCircleInviteNotifications = async ({
+  circleId,
+  userId = "",
+}) => {
+  const cid = String(circleId || "");
+  if (!cid) return;
+
+  if (isMongoConnected()) {
+    try {
+      const filter = { type: "circle_invite", cardId: cid };
+      if (userId) filter.userId = userId;
+      await Notification.deleteMany(filter);
+    } catch (err) {
+      console.warn(
+        "Không dọn được thông báo lời mời vòng tròn:",
+        err.message
+      );
+    }
+    return;
+  }
+
+  const store = getMemoryStore();
+  if (!Array.isArray(store.notifications)) return;
+  const uid = userId ? String(userId) : "";
+  const prevLen = store.notifications.length;
+  store.notifications = store.notifications.filter(
+    (n) =>
+      !(
+        n.type === "circle_invite" &&
+        String(n.cardId) === cid &&
+        (!uid || String(n.userId) === uid)
+      )
+  );
+  if (store.notifications.length !== prevLen) {
+    saveMemoryStore();
+  }
+};
+
 export const getMyNotifications = async (req, res) => {
   try {
     let stored = [];

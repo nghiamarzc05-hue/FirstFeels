@@ -349,6 +349,11 @@ export const createFeelingCard = async (req, res) => {
       visibility === "circle"
         ? await filterOwnedCircleIds(req.userId, req.body?.circleIds)
         : [];
+    if (visibility === "circle" && circleIds.length === 0) {
+      return res.status(400).json({
+        message: "Vui lòng chọn ít nhất một vòng tròn hợp lệ của bạn.",
+      });
+    }
     const rawTopic = String(req.body?.topic || "").trim();
     const topic =
       visibility !== "private" ? rawTopic || "Khác" : rawTopic || "";
@@ -550,11 +555,21 @@ export const updateFeelingCard = async (req, res) => {
       updates.visibility = req.body.visibility;
       updates.shared = req.body.visibility === "public";
       updates.sharedAt = req.body.visibility !== "private" ? new Date() : null;
-      if (req.body.visibility === "circle" && Array.isArray(req.body.circleIds)) {
+      if (req.body.visibility === "circle") {
+        if (!Array.isArray(req.body.circleIds)) {
+          return res.status(400).json({
+            message: "Vui lòng chọn ít nhất một vòng tròn hợp lệ của bạn.",
+          });
+        }
         updates.circleIds = await filterOwnedCircleIds(
           req.userId,
           req.body.circleIds
         );
+        if (updates.circleIds.length === 0) {
+          return res.status(400).json({
+            message: "Vui lòng chọn ít nhất một vòng tròn hợp lệ của bạn.",
+          });
+        }
       } else if (req.body.visibility !== "circle") {
         updates.circleIds = [];
       }

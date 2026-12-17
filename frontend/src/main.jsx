@@ -18,10 +18,14 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker
       .register("/sw.js")
       .then((reg) => {
-        reg.update().catch(() => {});
+        reg.update().catch((err) => {
+          console.warn("[FirstFeels] Kiểm tra cập nhật Service Worker lỗi:", err?.message || err);
+        });
         document.addEventListener("visibilitychange", () => {
           if (document.visibilityState === "visible") {
-            reg.update().catch(() => {});
+            reg.update().catch((err) => {
+              console.warn("[FirstFeels] Kiểm tra cập nhật Service Worker lỗi:", err?.message || err);
+            });
           }
         });
       })

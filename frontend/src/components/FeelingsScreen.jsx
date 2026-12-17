@@ -821,6 +821,7 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
   const [bookOpen, setBookOpen] = useState(false);
   const [circles, setCircles] = useState([]);
   const [circleInvites, setCircleInvites] = useState([]);
+  const [joinedCircles, setJoinedCircles] = useState([]);
   const [showCircleManager, setShowCircleManager] = useState(false);
   const [newCircleName, setNewCircleName] = useState("");
   const [newCircleEmails, setNewCircleEmails] = useState("");
@@ -888,6 +889,7 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
       );
       setCircles(circleRes.data.circles || []);
       setCircleInvites(circleRes.data.invites || []);
+      setJoinedCircles(circleRes.data.joinedCircles || []);
     } catch (err) {
       const msg =
         err.response?.data?.message || "Không tải được danh sách thẻ cảm xúc";
@@ -979,6 +981,12 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
   }, [fetchFeelings, fetchSuggestions]);
 
   useEffect(() => {
+    const onSynced = () => fetchFeelings();
+    window.addEventListener("firstfeels-offline-synced", onSynced);
+    return () => window.removeEventListener("firstfeels-offline-synced", onSynced);
+  }, [fetchFeelings]);
+
+  useEffect(() => {
     const savedRegion = user?.preferences?.region;
     if (savedRegion && savedRegion !== suggestionRegion) {
       setSuggestionRegion(savedRegion);
@@ -988,21 +996,23 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("quick") === "1") {
-      setTimeout(() => {
-        titleInputRef.current?.focus();
-        titleInputRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        });
-      }, 200);
-      params.delete("quick");
-      const nextSearch = params.toString();
-      const nextUrl = `${window.location.pathname}${
-        nextSearch ? `?${nextSearch}` : ""
-      }${window.location.hash || ""}`;
-      window.history.replaceState({}, "", nextUrl);
-    }
+    if (params.get("quick") !== "1") return undefined;
+
+    const timerId = window.setTimeout(() => {
+      titleInputRef.current?.focus();
+      titleInputRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }, 200);
+    params.delete("quick");
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${
+      nextSearch ? `?${nextSearch}` : ""
+    }${window.location.hash || ""}`;
+    window.history.replaceState({}, "", nextUrl);
+
+    return () => window.clearTimeout(timerId);
   }, []);
 
   const handleOpenYearReview = async () => {
@@ -1057,6 +1067,26 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
       showToast(
         err.response?.data?.message || "Không xử lý được lời mời vòng tròn"
       );
+    }
+  };
+
+  const handleLeaveCircle = async (circleId, circleName) => {
+    try {
+      const res = await api.post(`/circles/${circleId}/leave`);
+      showToast(res.data?.message || `Đã rời vòng tròn “${circleName}”`);
+      fetchFeelings();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không thể rời vòng tròn lúc này");
+    }
+  };
+
+  const handleRemoveCircleMember = async (circleId, memberId, memberName) => {
+    try {
+      const res = await api.delete(`/circles/${circleId}/members/${memberId}`);
+      showToast(res.data?.message || `Đã gỡ ${memberName} khỏi vòng tròn`);
+      fetchFeelings();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không thể gỡ thành viên lúc này");
     }
   };
 
@@ -1495,10 +1525,54 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
                       }
                       onClick={() => toggleCircleSelection(c._id)}
                     >
-                      {c.name} ({c.memberIds?.length || 0}
-                      {c.pendingCount > 0 ? ` · ${c.pendingCount} chờ` : ""})
+                      {c.name} ({c.memberIds?.length || 0})
                     </button>
                   ))}
+                </div>
+              )}
+
+              {circles.some((c) => Array.isArray(c.members) && c.members.length > 0) && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    paddingTop: 8,
+                    borderTop: "1px dashed var(--line)",
+                    display: "grid",
+                    gap: 6,
+                  }}
+                >
+                  {circles
+                    .filter((c) => Array.isArray(c.members) && c.members.length > 0)
+                    .map((c) => (
+                      <div
+                        key={`members-${c._id}`}
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                          gap: 6,
+                          fontSize: 12.5,
+                        }}
+                      >
+                        <span className="meta" style={{ fontWeight: 700 }}>
+                          {c.name}:
+                        </span>
+                        {c.members.map((m) => (
+                          <button
+                            key={m._id}
+                            type="button"
+                            className="btn-subtle"
+                            style={{ padding: "3px 9px", fontSize: 12 }}
+                            onClick={() =>
+                              handleRemoveCircleMember(c._id, m._id, m.displayName)
+                            }
+                            title={`Gỡ ${m.displayName} khỏi ${c.name}`}
+                          >
+                            {m.displayName} × Gỡ
+                          </button>
+                        ))}
+                      </div>
+                    ))}
                 </div>
               )}
 
@@ -1545,6 +1619,45 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
                           Chấp nhận
                         </button>
                       </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {joinedCircles.length > 0 && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    paddingTop: 10,
+                    borderTop: "1px dashed var(--line)",
+                    display: "grid",
+                    gap: 8,
+                  }}
+                >
+                  <span style={{ fontSize: 12.5, fontWeight: 700 }}>
+                    Vòng tròn bạn đang tham gia:
+                  </span>
+                  {joinedCircles.map((jc) => (
+                    <div
+                      key={jc._id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span style={{ fontSize: 13 }}>
+                        <strong>{jc.name}</strong> · của {jc.ownerName}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-subtle"
+                        onClick={() => handleLeaveCircle(jc._id, jc.name)}
+                      >
+                        Rời vòng tròn
+                      </button>
                     </div>
                   ))}
                 </div>

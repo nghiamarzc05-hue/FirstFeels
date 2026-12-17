@@ -24,6 +24,13 @@ if (!getJwtSecret()) {
   if (!process.env.VERCEL) {
     process.exit(1);
   }
+} else if (
+  process.env.NODE_ENV === "production" &&
+  getJwtSecret().length < 16
+) {
+  console.warn(
+    "[FirstFeels] CẢNH BÁO BẢO MẬT: JWT_SECRET đang ngắn hơn 16 ký tự."
+  );
 }
 
 const PORT = process.env.PORT || 5001;
@@ -88,11 +95,30 @@ app.get("/api/health", (req, res) => {
   const hasMongo = Boolean(
     (process.env.MONGO_URI || process.env.MONGODB_CONNECTIONSTRING || "").trim()
   );
-  res.json({
+  const hasJwtSecret = Boolean(getJwtSecret());
+  if (!hasJwtSecret) {
+    return res.status(503).json({
+      ok: false,
+      app: "FirstFeels",
+      mode: hasMongo ? "mongodb" : "in-memory",
+      error: "MISSING_JWT_SECRET",
+    });
+  }
+  return res.json({
     ok: true,
     app: "FirstFeels",
     mode: hasMongo ? "mongodb" : "in-memory",
   });
+});
+
+app.use("/api", (req, res, next) => {
+  if (req.path === "/health") return next();
+  if (!getJwtSecret()) {
+    return res.status(500).json({
+      message: "Thiếu cấu hình JWT_SECRET trên máy chủ.",
+    });
+  }
+  return next();
 });
 
 app.use("/api/auth", authRouter);

@@ -656,6 +656,17 @@ textarea:focus-visible {
   margin-bottom: 14px;
 }
 
+.auth-info {
+  background: var(--teal-soft);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  padding: 11px 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+
 /* ---------- On this day ---------- */
 .onthisday {
   margin-top: 20px;
@@ -2814,6 +2825,12 @@ input[type="range"] {
   margin-bottom: 4px;
 }
 
+.google-btn-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
 .google-btn-slot {
   width: 100%;
   max-width: 100%;
@@ -2826,6 +2843,18 @@ input[type="range"] {
   .google-btn-slot {
     transform: scale(0.87);
     transform-origin: center;
+  }
+}
+
+@media (max-width: 360px) {
+  .google-btn-slot {
+    transform: scale(0.76);
+  }
+}
+
+@media (max-width: 335px) {
+  .google-btn-slot {
+    transform: scale(0.70);
   }
 }
 

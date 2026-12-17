@@ -42,10 +42,20 @@ const ystr = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padS
 ).padStart(2, "0")}`;
 
 const register = async (label) => {
+  const email = `${label.toLowerCase()}-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 6)}@smoke.local`;
+  const password = "matkhau123";
   const res = await call("POST", "/auth/register", {
-    body: { displayName: label, email: `${label.toLowerCase()}-${Date.now()}@smoke.local`, password: "matkhau123" },
+    body: { displayName: label, email, password },
   });
-  return res.data?.token;
+  if (res.status !== 202 || res.data?.accepted !== true || res.data?.token) {
+    return null;
+  }
+  const loginRes = await call("POST", "/auth/login", {
+    body: { email, password },
+  });
+  return loginRes.data?.token || null;
 };
 
 const A = await register("SmokeA");

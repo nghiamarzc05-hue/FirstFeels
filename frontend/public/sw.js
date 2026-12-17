@@ -1,4 +1,4 @@
-const CACHE_NAME = "firstfeels-shell-v4";
+const CACHE_NAME = "firstfeels-shell-v6";
 const SHELL_URLS = [
   "/",
   "/index.html",
@@ -10,30 +10,67 @@ const SHELL_URLS = [
   "/apple-touch-icon.png",
 ];
 
+const offlineFallbackHtml = () =>
+  new Response(
+    `<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FirstFeels — Đang ngoại tuyến</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;background:#fbf6f4;color:#2f2226;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center}.box{max-width:360px;background:#fff;border-radius:20px;padding:24px;box-shadow:0 10px 30px rgba(0,0,0,.06)}button{margin-top:14px;padding:10px 18px;border-radius:999px;border:none;background:#d27586;color:#fff;font-weight:600;cursor:pointer}</style></head>
+<body><div class="box"><h2>FirstFeels đang ngoại tuyến</h2><p>Chưa thể tải lại trang lúc này. Khi có mạng trở lại, bạn bấm thử lại nhé.</p><button onclick="location.reload()">Thử tải lại</button></div></body>
+</html>`,
+    {
+      status: 503,
+      statusText: "Service Unavailable",
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    }
+  );
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(
-        SHELL_URLS.map((url) =>
-          cache.add(url).catch((err) => {
-            console.warn("[FirstFeels SW] Không cache được tài nguyên shell:", url, err?.message || err);
-          })
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.allSettled(
+          SHELL_URLS.map((url) =>
+            fetch(url, { cache: "reload" })
+              .then((res) => {
+                if (!res || !res.ok || res.status !== 200) return null;
+                return cache.put(url, res);
+              })
+              .catch((err) => {
+                console.warn(
+                  "[FirstFeels SW] Không cache được tài nguyên shell:",
+                  url,
+                  err?.message || err
+                );
+              })
+          )
         )
       )
-    )
+      .catch((err) => {
+        console.warn(
+          "[FirstFeels SW] Không mở được cache khi cài đặt:",
+          err?.message || err
+        );
+      })
   );
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
+        )
       )
-    )
+      .catch((err) => {
+        console.warn("[FirstFeels SW] Dọn cache cũ thất bại:", err?.message || err);
+      })
   );
   self.clients.claim();
 });
@@ -59,49 +96,85 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // HTML navigation: Network-first with offline app-shell fallback
+  // HTML navigation: Network-first with guaranteed offline app-shell / HTML fallback
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response && response.ok) {
+          const contentType = response?.headers?.get("content-type") || "";
+          if (
+            response &&
+            response.ok &&
+            response.type === "basic" &&
+            contentType.includes("text/html")
+          ) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put("/", copy)).catch(() => {});
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put("/", copy))
+              .catch((err) =>
+                console.warn(
+                  "[FirstFeels SW] Cache put '/' failed:",
+                  err?.message || err
+                )
+              );
           }
           return response;
         })
         .catch(() =>
           caches
             .match("/")
-            .then((cached) => cached || caches.match("/index.html"))
+            .catch(() => null)
+            .then((cached) => cached || caches.match("/index.html").catch(() => null))
+            .then((cached) => cached || offlineFallbackHtml())
         )
     );
     return;
   }
 
-  // Static shell & build assets: Stale-While-Revalidate
+  // Static shell & build assets: Stale-While-Revalidate (tolerant of cache errors)
   if (isStaticAsset(url.pathname)) {
     event.respondWith(
-      caches.match(request).then((cached) => {
-        const networkFetch = fetch(request)
-          .then((response) => {
-            if (response && response.ok) {
-              const copy = response.clone();
-              caches
-                .open(CACHE_NAME)
-                .then((cache) => cache.put(request, copy))
-                .catch(() => {});
-            }
-            return response;
-          })
-          .catch(() => cached);
-        return cached || networkFetch;
-      })
+      caches
+        .match(request)
+        .catch(() => undefined)
+        .then((cached) => {
+          const networkFetch = fetch(request)
+            .then((response) => {
+              if (
+                response &&
+                response.ok &&
+                response.status === 200 &&
+                (response.type === "basic" || response.type === "cors")
+              ) {
+                const copy = response.clone();
+                caches
+                  .open(CACHE_NAME)
+                  .then((cache) => cache.put(request, copy))
+                  .catch((err) =>
+                    console.warn(
+                      "[FirstFeels SW] Cache asset failed:",
+                      err?.message || err
+                    )
+                  );
+              }
+              return response;
+            })
+            .catch(() => cached || new Response("", { status: 503 }));
+          return cached || networkFetch;
+        })
     );
     return;
   }
 
-  event.respondWith(fetch(request).catch(() => caches.match(request)));
+  event.respondWith(
+    fetch(request).catch(() =>
+      caches
+        .match(request)
+        .catch(() => undefined)
+        .then((cached) => cached || new Response("", { status: 503 }))
+    )
+  );
 });
 
 self.addEventListener("push", (event) => {
@@ -115,7 +188,8 @@ self.addEventListener("push", (event) => {
       const parsed = event.data.json();
       payload = { ...payload, ...parsed };
     }
-  } catch {
+  } catch (err) {
+    console.warn("[FirstFeels SW] Push payload không phải JSON:", err?.message || err);
     if (event.data) {
       payload.body = event.data.text();
     }
@@ -147,7 +221,10 @@ self.addEventListener("notificationclick", (event) => {
               try {
                 await client.navigate(targetUrl);
               } catch (err) {
-                console.warn("[FirstFeels SW] Không chuyển được link thông báo:", err?.message || err);
+                console.warn(
+                  "[FirstFeels SW] Không chuyển được link thông báo:",
+                  err?.message || err
+                );
               }
             }
             if ("focus" in client) return client.focus();
