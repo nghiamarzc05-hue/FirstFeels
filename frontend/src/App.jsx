@@ -225,8 +225,6 @@ export default function App() {
 
   useEffect(() => {
     const handleUnauthorized = () => {
-      clearOfflineQueue(userIdRef.current);
-      setOfflineCount(0);
       setUser(null);
       showToast("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.");
     };
@@ -277,12 +275,12 @@ export default function App() {
         fetchNotifications();
         handleSyncOffline();
       })
-      .catch(() => {
-        clearOfflineQueue(userIdRef.current);
-        setOfflineCount(0);
-        localStorage.removeItem(TOKEN_KEY);
-        localStorage.removeItem(USER_KEY);
-        setUser(null);
+      .catch((err) => {
+        if (err?.response?.status === 401) {
+          localStorage.removeItem(TOKEN_KEY);
+          localStorage.removeItem(USER_KEY);
+          setUser(null);
+        }
       })
       .finally(() => {
         setCheckingAuth(false);
