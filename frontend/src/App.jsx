@@ -307,6 +307,18 @@ export default function App() {
     setTaskCount(0);
     setActiveTab("dashboard");
     setManageTab("health");
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("quick")) {
+      params.delete("quick");
+      const nextSearch = params.toString();
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${
+          window.location.hash || ""
+        }`
+      );
+    }
     showToast("Đã đăng xuất khỏi tài khoản");
   };
 

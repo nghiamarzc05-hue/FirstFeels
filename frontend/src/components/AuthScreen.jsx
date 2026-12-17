@@ -311,6 +311,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
           >
             <div style={{ display: "grid", gap: 8 }}>
               <div
+                className="google-btn-wrap"
                 style={{
                   display: "flex",
                   justifyContent: "center",

@@ -2814,6 +2814,12 @@ input[type="range"] {
   margin-bottom: 4px;
 }
 
+.google-btn-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
 .google-btn-slot {
   width: 100%;
   max-width: 100%;
@@ -2826,6 +2832,18 @@ input[type="range"] {
   .google-btn-slot {
     transform: scale(0.87);
     transform-origin: center;
+  }
+}
+
+@media (max-width: 360px) {
+  .google-btn-slot {
+    transform: scale(0.76);
+  }
+}
+
+@media (max-width: 335px) {
+  .google-btn-slot {
+    transform: scale(0.70);
   }
 }
 

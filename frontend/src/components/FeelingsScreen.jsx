@@ -990,21 +990,23 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("quick") === "1") {
-      setTimeout(() => {
-        titleInputRef.current?.focus();
-        titleInputRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        });
-      }, 200);
-      params.delete("quick");
-      const nextSearch = params.toString();
-      const nextUrl = `${window.location.pathname}${
-        nextSearch ? `?${nextSearch}` : ""
-      }${window.location.hash || ""}`;
-      window.history.replaceState({}, "", nextUrl);
-    }
+    if (params.get("quick") !== "1") return undefined;
+
+    const timerId = window.setTimeout(() => {
+      titleInputRef.current?.focus();
+      titleInputRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }, 200);
+    params.delete("quick");
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${
+      nextSearch ? `?${nextSearch}` : ""
+    }${window.location.hash || ""}`;
+    window.history.replaceState({}, "", nextUrl);
+
+    return () => window.clearTimeout(timerId);
   }, []);
 
   const handleOpenYearReview = async () => {

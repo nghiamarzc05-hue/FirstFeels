@@ -1,4 +1,4 @@
-const CACHE_NAME = "firstfeels-shell-v4";
+const CACHE_NAME = "firstfeels-shell-v5";
 const SHELL_URLS = [
   "/",
   "/index.html",
@@ -66,7 +66,10 @@ self.addEventListener("fetch", (event) => {
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put("/", copy)).catch(() => {});
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put("/", copy))
+              .catch((err) => console.warn("[FirstFeels SW] Cache put '/' failed:", err?.message || err));
           }
           return response;
         })
@@ -90,7 +93,7 @@ self.addEventListener("fetch", (event) => {
               caches
                 .open(CACHE_NAME)
                 .then((cache) => cache.put(request, copy))
-                .catch(() => {});
+                .catch((err) => console.warn("[FirstFeels SW] Cache asset failed:", err?.message || err));
             }
             return response;
           })
@@ -115,7 +118,8 @@ self.addEventListener("push", (event) => {
       const parsed = event.data.json();
       payload = { ...payload, ...parsed };
     }
-  } catch {
+  } catch (err) {
+    console.warn("[FirstFeels SW] Push payload không phải JSON:", err?.message || err);
     if (event.data) {
       payload.body = event.data.text();
     }

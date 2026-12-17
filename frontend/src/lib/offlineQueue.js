@@ -1,6 +1,8 @@
 import { USER_KEY } from "@/lib/axios";
 
 const QUEUE_KEY = "firstfeels-offline-queue";
+const MAX_QUEUE_ITEMS = 25;
+const MAX_QUEUE_CHARS = 1_800_000;
 
 function readAllQueue() {
   try {
@@ -29,16 +31,49 @@ export function getOfflineQueue(userId = getCurrentUserId()) {
 
 export function enqueueOfflineItem(item, userId = getCurrentUserId()) {
   const current = readAllQueue();
-  const next = [
-    ...current,
-    {
-      id: `off-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      userId: userId ? String(userId) : null,
-      queuedAt: new Date().toISOString(),
-      ...item,
-    },
-  ];
-  localStorage.setItem(QUEUE_KEY, JSON.stringify(next));
+  const baseEntry = {
+    id: `off-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    userId: userId ? String(userId) : null,
+    queuedAt: new Date().toISOString(),
+    ...item,
+  };
+
+  let next = [...current, baseEntry].slice(-MAX_QUEUE_ITEMS);
+  let serialized = JSON.stringify(next);
+
+  if (serialized.length > MAX_QUEUE_CHARS && Array.isArray(baseEntry.payload?.photos) && baseEntry.payload.photos.length > 0) {
+    console.warn("[offline] Hàng đợi vượt ngưỡng dung lượng, tự động bỏ ảnh đính kèm để giữ nội dung chữ.");
+    const textOnlyEntry = {
+      ...baseEntry,
+      payload: { ...baseEntry.payload, photos: [], photosStripped: true },
+    };
+    next = [...current, textOnlyEntry].slice(-MAX_QUEUE_ITEMS);
+    serialized = JSON.stringify(next);
+  }
+
+  while (serialized.length > MAX_QUEUE_CHARS && next.length > 1) {
+    next = next.slice(1);
+    serialized = JSON.stringify(next);
+  }
+
+  try {
+    localStorage.setItem(QUEUE_KEY, serialized);
+  } catch (err) {
+    if (Array.isArray(baseEntry.payload?.photos) && baseEntry.payload.photos.length > 0) {
+      const textOnlyEntry = {
+        ...baseEntry,
+        payload: { ...baseEntry.payload, photos: [], photosStripped: true },
+      };
+      next = [...current.slice(-Math.max(0, MAX_QUEUE_ITEMS - 1)), textOnlyEntry];
+      try {
+        localStorage.setItem(QUEUE_KEY, JSON.stringify(next));
+      } catch (retryErr) {
+        console.warn("[offline] Không đủ bộ nhớ trình duyệt để lưu hàng đợi offline:", retryErr?.message || retryErr);
+      }
+    } else {
+      console.warn("[offline] Không đủ bộ nhớ trình duyệt để lưu hàng đợi offline:", err?.message || err);
+    }
+  }
   window.dispatchEvent(new Event("firstfeels-offline-changed"));
   return getOfflineQueue(userId);
 }
