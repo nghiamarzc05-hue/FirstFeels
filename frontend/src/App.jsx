@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api, { TOKEN_KEY, USER_KEY } from "@/lib/axios";
-import { getOfflineQueue, syncOfflineQueue } from "@/lib/offlineQueue";
+import { getOfflineQueue, syncOfflineQueue, clearOfflineQueue } from "@/lib/offlineQueue";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
 import { AuthScreen } from "@/components/AuthScreen";
@@ -38,17 +38,29 @@ export default function App() {
   const [checkingAuth, setCheckingAuth] = useState(() =>
     Boolean(localStorage.getItem(TOKEN_KEY))
   );
-  const [activeTab, setActiveTab] = useState("dashboard");
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get("quick") === "1" ? "feelings" : "dashboard";
+    } catch {
+      return "dashboard";
+    }
+  });
   const [manageTab, setManageTab] = useState("health");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const toastTimerRef = useRef(null);
   const notifiedDueRef = useRef(false);
   const browserReminderRef = useRef(Boolean(user?.preferences?.browserReminder));
+  const userIdRef = useRef(user?._id || null);
 
   useEffect(() => {
     browserReminderRef.current = Boolean(user?.preferences?.browserReminder);
   }, [user?.preferences?.browserReminder]);
+
+  useEffect(() => {
+    userIdRef.current = user?._id || null;
+  }, [user?._id]);
 
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -137,8 +149,13 @@ export default function App() {
     }
   }, []);
 
+  useEffect(() => {
+    document.documentElement.lang = lang || "vi";
+  }, [lang]);
+
   const handleChangeLang = (nextLang) => {
     setLang(nextLang);
+    document.documentElement.lang = nextLang || "vi";
     try {
       localStorage.setItem("firstfeels-lang", nextLang);
     } catch {
@@ -208,6 +225,8 @@ export default function App() {
 
   useEffect(() => {
     const handleUnauthorized = () => {
+      clearOfflineQueue(userIdRef.current);
+      setOfflineCount(0);
       setUser(null);
       showToast("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.");
     };
@@ -259,6 +278,8 @@ export default function App() {
         handleSyncOffline();
       })
       .catch(() => {
+        clearOfflineQueue(userIdRef.current);
+        setOfflineCount(0);
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(USER_KEY);
         setUser(null);
@@ -276,6 +297,8 @@ export default function App() {
   }, [activeTab, user, fetchNotifications, refreshTaskCount]);
 
   const handleLogout = () => {
+    clearOfflineQueue(userIdRef.current);
+    setOfflineCount(0);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     setUser(null);
@@ -340,7 +363,13 @@ export default function App() {
           <AuthScreen
             onAuthSuccess={(loggedInUser) => {
               setUser(loggedInUser);
-              setActiveTab("dashboard");
+              let isQuick = false;
+              try {
+                isQuick = new URLSearchParams(window.location.search).get("quick") === "1";
+              } catch {
+                isQuick = false;
+              }
+              setActiveTab(isQuick ? "feelings" : "dashboard");
               fetchNotifications();
             }}
             showToast={showToast}

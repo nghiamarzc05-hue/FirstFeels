@@ -1,25 +1,12 @@
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import User from "../models/User.js";
 import { isMongoConnected } from "../config/db.js";
+import { getMemoryStore } from "../config/memoryStore.js";
 
-let warnedFallbackSecret = false;
+export const getJwtSecret = () => (process.env.JWT_SECRET || "").trim();
 
-export const getJwtSecret = () => {
-  const secret = (process.env.JWT_SECRET || "").trim();
-  if (secret) return secret;
-  if (!process.env.VERCEL && process.env.NODE_ENV !== "production") {
-    if (!warnedFallbackSecret) {
-      warnedFallbackSecret = true;
-      console.warn(
-        "[auth] CẢNH BÁO: chưa đặt JWT_SECRET, đang dùng secret dev mặc định. Chỉ dùng cho máy local — khi deploy (kể cả VPS/staging) phải đặt JWT_SECRET thật."
-      );
-    }
-    return "firstfeels-local-fallback-secret-2026";
-  }
-  return "";
-};
-
-export const requireAuth = (req, res, next) => {
+export const requireAuth = async (req, res, next) => {
   const secret = getJwtSecret();
   if (!secret) {
     return res
@@ -50,7 +37,34 @@ export const requireAuth = (req, res, next) => {
           "Phiên đăng nhập không khớp cơ sở dữ liệu hiện tại, vui lòng đăng nhập lại.",
       });
     }
-    next();
+
+    let currentTokenVersion = null;
+    if (isMongoConnected()) {
+      const user = await User.findById(req.userId).select("tokenVersion").lean();
+      if (!user) {
+        return res
+          .status(401)
+          .json({ message: "Phiên đăng nhập không hợp lệ hoặc tài khoản không tồn tại." });
+      }
+      currentTokenVersion = Number(user.tokenVersion || 0);
+    } else {
+      const { users } = getMemoryStore();
+      const user = users.find((u) => String(u._id) === req.userId);
+      if (!user) {
+        return res
+          .status(401)
+          .json({ message: "Phiên đăng nhập không hợp lệ hoặc tài khoản không tồn tại." });
+      }
+      currentTokenVersion = Number(user.tokenVersion || 0);
+    }
+
+    if (Number(payload.tv ?? 0) !== currentTokenVersion) {
+      return res
+        .status(401)
+        .json({ message: "Phiên đăng nhập đã hết hiệu lực, vui lòng đăng nhập lại." });
+    }
+
+    return next();
   } catch {
     return res
       .status(401)

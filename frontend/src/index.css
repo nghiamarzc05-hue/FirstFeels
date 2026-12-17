@@ -419,6 +419,18 @@ input:not([type="checkbox"], [type="radio"], [type="file"]) {
   line-height: 1.35;
 }
 
+:root[data-theme="dark"] .navbtn .nav-badge {
+  background: #9f3551;
+  color: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .navbtn .nav-badge {
+    background: #9f3551;
+    color: #fff;
+  }
+}
+
 .navbtn[aria-selected="true"] {
   color: var(--accent-ink);
   background: var(--accent-soft);
@@ -2136,6 +2148,18 @@ input[type="range"] {
   transform: scale(0.94);
 }
 
+:root[data-theme="dark"] .fab {
+  background: linear-gradient(135deg, #9f3551 0%, #b84564 100%);
+  color: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .fab {
+    background: linear-gradient(135deg, #9f3551 0%, #b84564 100%);
+    color: #fff;
+  }
+}
+
 .fab.is-hidden {
   opacity: 0;
   visibility: hidden;
@@ -2790,12 +2814,28 @@ input[type="range"] {
   margin-bottom: 4px;
 }
 
+.google-btn-slot {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+}
+
+.google-btn-slot iframe {
+  max-width: 100% !important;
+}
+
 @media (display-mode: standalone) {
+  .app {
+    padding-top: 0;
+  }
+
   .topbar {
     position: sticky;
     top: 0;
     z-index: 35;
-    padding-top: max(14px, env(safe-area-inset-top, 0px));
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
     padding-bottom: 10px;
     background: rgba(251, 246, 244, 0.86);
     backdrop-filter: blur(14px);
@@ -2804,10 +2844,6 @@ input[type="range"] {
 
   :root[data-theme="dark"] .topbar {
     background: rgba(28, 21, 23, 0.86);
-  }
-
-  .app {
-    padding-bottom: calc(144px + env(safe-area-inset-bottom, 0px));
   }
 }
 

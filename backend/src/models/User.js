@@ -17,6 +17,11 @@ const userSchema = new mongoose.Schema(
     passwordHash: {
       type: String,
       required: true,
+      select: false,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
     googleId: {
       type: String,

@@ -106,3 +106,24 @@ export async function syncOfflineQueue(api, userId = getCurrentUserId()) {
   window.dispatchEvent(new Event("firstfeels-offline-changed"));
   return { synced, remaining: myRemaining.length, dropped };
 }
+
+export function clearOfflineQueue(userId = getCurrentUserId()) {
+  try {
+    const all = readAllQueue();
+    if (!userId) {
+      localStorage.removeItem(QUEUE_KEY);
+    } else {
+      const remaining = all.filter(
+        (item) => item.userId && String(item.userId) !== String(userId)
+      );
+      if (remaining.length === 0) {
+        localStorage.removeItem(QUEUE_KEY);
+      } else {
+        localStorage.setItem(QUEUE_KEY, JSON.stringify(remaining));
+      }
+    }
+    window.dispatchEvent(new Event("firstfeels-offline-changed"));
+  } catch {
+    // Bỏ qua
+  }
+}
