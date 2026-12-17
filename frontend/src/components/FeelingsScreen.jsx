@@ -1080,6 +1080,16 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
     }
   };
 
+  const handleRemoveCircleMember = async (circleId, memberId, memberName) => {
+    try {
+      const res = await api.delete(`/circles/${circleId}/members/${memberId}`);
+      showToast(res.data?.message || `Đã gỡ ${memberName} khỏi vòng tròn`);
+      fetchFeelings();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Không thể gỡ thành viên lúc này");
+    }
+  };
+
   const toggleCircleSelection = (cid) => {
     setSelectedCircleIds((prev) =>
       prev.includes(cid) ? prev.filter((x) => x !== cid) : [...prev, cid]
@@ -1519,6 +1529,51 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
                       {c.pendingCount > 0 ? ` · ${c.pendingCount} chờ` : ""})
                     </button>
                   ))}
+                </div>
+              )}
+
+              {circles.some((c) => Array.isArray(c.members) && c.members.length > 0) && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    paddingTop: 8,
+                    borderTop: "1px dashed var(--line)",
+                    display: "grid",
+                    gap: 6,
+                  }}
+                >
+                  {circles
+                    .filter((c) => Array.isArray(c.members) && c.members.length > 0)
+                    .map((c) => (
+                      <div
+                        key={`members-${c._id}`}
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                          gap: 6,
+                          fontSize: 12.5,
+                        }}
+                      >
+                        <span className="meta" style={{ fontWeight: 700 }}>
+                          {c.name}:
+                        </span>
+                        {c.members.map((m) => (
+                          <button
+                            key={m._id}
+                            type="button"
+                            className="btn-subtle"
+                            style={{ padding: "3px 9px", fontSize: 12 }}
+                            onClick={() =>
+                              handleRemoveCircleMember(c._id, m._id, m.displayName)
+                            }
+                            title={`Gỡ ${m.displayName} khỏi ${c.name}`}
+                          >
+                            {m.displayName} × Gỡ
+                          </button>
+                        ))}
+                      </div>
+                    ))}
                 </div>
               )}
 
