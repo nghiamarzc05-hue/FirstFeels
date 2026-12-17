@@ -4,6 +4,8 @@ import {
   getMyCircles,
   createCircle,
   addMemberToCircle,
+  acceptCircleInvite,
+  declineCircleInvite,
   deleteCircle,
 } from "../controllers/circlesControllers.js";
 
@@ -14,6 +16,8 @@ router.use(requireAuth);
 router.get("/", getMyCircles);
 router.post("/", createCircle);
 router.post("/:id/members", addMemberToCircle);
+router.post("/:id/accept", acceptCircleInvite);
+router.post("/:id/decline", declineCircleInvite);
 router.delete("/:id", deleteCircle);
 
 export default router;

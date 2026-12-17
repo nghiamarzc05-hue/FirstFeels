@@ -5,63 +5,87 @@ import FeelingCard from "../models/FeelingCard.js";
 import User from "../models/User.js";
 import { isMongoConnected } from "../config/db.js";
 import { getMemoryStore, saveMemoryStore } from "../config/memoryStore.js";
+import { findUserByIdAnyMode } from "./authControllers.js";
+import { pushNotification } from "./notificationsControllers.js";
+
+const buildMemberDisplayMap = async (userIds) => {
+  const uniqueIds = Array.from(new Set(userIds.map(String).filter(Boolean)));
+  const map = new Map();
+  if (uniqueIds.length === 0) return map;
+
+  if (isMongoConnected()) {
+    const validIds = uniqueIds.filter((id) => mongoose.Types.ObjectId.isValid(id));
+    if (validIds.length > 0) {
+      const users = await User.find({ _id: { $in: validIds } })
+        .select("displayName")
+        .lean();
+      users.forEach((u) => {
+        map.set(String(u._id), {
+          _id: String(u._id),
+          displayName: u.displayName || "Người dùng",
+        });
+      });
+    }
+    return map;
+  }
+
+  const { users } = getMemoryStore();
+  users.forEach((u) => {
+    if (uniqueIds.includes(String(u._id))) {
+      map.set(String(u._id), {
+        _id: String(u._id),
+        displayName: u.displayName || u.name || "Người dùng",
+      });
+    }
+  });
+  return map;
+};
 
 export const getMyCircles = async (req, res) => {
   try {
+    const uid = String(req.userId);
     let circles = [];
+    let pendingCircles = [];
+
     if (isMongoConnected()) {
-      circles = await Circle.find({ ownerId: req.userId })
-        .sort({ createdAt: -1 })
-        .lean();
+      [circles, pendingCircles] = await Promise.all([
+        Circle.find({ ownerId: req.userId }).sort({ createdAt: -1 }).lean(),
+        Circle.find({ pendingMemberIds: uid }).sort({ createdAt: -1 }).lean(),
+      ]);
     } else {
       const store = getMemoryStore();
       circles = (store.circles || [])
-        .filter((c) => String(c.ownerId) === String(req.userId))
+        .filter((c) => String(c.ownerId) === uid)
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      pendingCircles = (store.circles || [])
+        .filter(
+          (c) =>
+            Array.isArray(c.pendingMemberIds) &&
+            c.pendingMemberIds.map(String).includes(uid)
+        )
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     }
 
-    const allMemberIds = Array.from(
-      new Set(circles.flatMap((c) => (c.memberIds || []).map(String)))
-    );
-
-    const memberMap = new Map();
-    if (allMemberIds.length > 0) {
-      if (isMongoConnected()) {
-        const validIds = allMemberIds.filter((id) =>
-          mongoose.Types.ObjectId.isValid(id)
-        );
-        const users = await User.find({ _id: { $in: validIds } })
-          .select("displayName email")
-          .lean();
-        users.forEach((u) =>
-          memberMap.set(String(u._id), {
-            _id: String(u._id),
-            displayName: u.displayName,
-            email: u.email,
-          })
-        );
-      } else {
-        const { users } = getMemoryStore();
-        users.forEach((u) => {
-          if (allMemberIds.includes(String(u._id))) {
-            memberMap.set(String(u._id), {
-              _id: String(u._id),
-              displayName: u.displayName || u.name,
-              email: u.email,
-            });
-          }
-        });
-      }
-    }
+    const allIdsToResolve = [
+      ...circles.flatMap((c) => (c.memberIds || []).map(String)),
+      ...pendingCircles.map((c) => String(c.ownerId)),
+    ];
+    const displayMap = await buildMemberDisplayMap(allIdsToResolve);
 
     return res.status(200).json({
       circles: circles.map((c) => ({
         _id: String(c._id),
         name: c.name,
         memberIds: (c.memberIds || []).map(String),
+        pendingCount: (c.pendingMemberIds || []).length,
         members: (c.memberIds || [])
-          .map((id) => memberMap.get(String(id)))
+          .map((id) => displayMap.get(String(id)))
           .filter(Boolean),
+      })),
+      invites: pendingCircles.map((c) => ({
+        _id: String(c._id),
+        name: c.name,
+        ownerName: displayMap.get(String(c.ownerId))?.displayName || "Người dùng",
       })),
     });
   } catch (error) {
@@ -89,56 +113,83 @@ export const createCircle = async (req, res) => {
           .filter(Boolean);
 
     const emails = rawEmails.map((e) => String(e).trim().toLowerCase());
-    const memberIds = [];
+    const invitedIds = [];
 
     if (emails.length > 0) {
       if (isMongoConnected()) {
         const foundUsers = await User.find({ email: { $in: emails } })
           .select("_id")
           .lean();
-        foundUsers.forEach((u) => memberIds.push(String(u._id)));
+        foundUsers.forEach((u) => invitedIds.push(String(u._id)));
       } else {
         const { users } = getMemoryStore();
         users.forEach((u) => {
           if (emails.includes(String(u.email).toLowerCase())) {
-            memberIds.push(String(u._id));
+            invitedIds.push(String(u._id));
           }
         });
       }
     }
 
-    const uniqueMemberIds = Array.from(new Set(memberIds)).filter(
+    const uniquePendingIds = Array.from(new Set(invitedIds)).filter(
       (id) => id !== String(req.userId)
     );
+
+    const actor = await findUserByIdAnyMode(req.userId);
+    const actorName = actor?.displayName || actor?.name || "Một người bạn";
+
+    let createdId = "";
+    let createdName = name;
 
     if (isMongoConnected()) {
       const created = await Circle.create({
         ownerId: req.userId,
         name,
-        memberIds: uniqueMemberIds,
+        memberIds: [],
+        pendingMemberIds: uniquePendingIds,
       });
-      return res.status(201).json({
-        circle: {
-          _id: String(created._id),
-          name: created.name,
-          memberIds: created.memberIds,
-        },
-      });
+      createdId = String(created._id);
+      createdName = created.name;
+    } else {
+      const store = getMemoryStore();
+      if (!Array.isArray(store.circles)) store.circles = [];
+      const newCircle = {
+        _id: crypto.randomUUID(),
+        ownerId: String(req.userId),
+        name,
+        memberIds: [],
+        pendingMemberIds: uniquePendingIds,
+        createdAt: new Date().toISOString(),
+      };
+      store.circles.unshift(newCircle);
+      saveMemoryStore();
+      createdId = String(newCircle._id);
+      createdName = newCircle.name;
     }
 
-    const store = getMemoryStore();
-    if (!Array.isArray(store.circles)) store.circles = [];
-    const newCircle = {
-      _id: crypto.randomUUID(),
-      ownerId: String(req.userId),
-      name,
-      memberIds: uniqueMemberIds,
-      createdAt: new Date().toISOString(),
-    };
-    store.circles.unshift(newCircle);
-    saveMemoryStore();
+    await Promise.all(
+      uniquePendingIds.map((targetId) =>
+        pushNotification({
+          userId: targetId,
+          type: "circle_invite",
+          cardId: createdId,
+          actorId: String(req.userId),
+          actorName,
+          cardTitle: createdName,
+          message: `${actorName} đã mời bạn tham gia vòng tròn riêng tư “${createdName}”.`,
+        })
+      )
+    );
 
-    return res.status(201).json({ circle: newCircle });
+    return res.status(201).json({
+      message:
+        "Đã tạo vòng tròn. Nếu email hợp lệ có tài khoản FirstFeels, lời mời tham gia đã được gửi.",
+      circle: {
+        _id: createdId,
+        name: createdName,
+        memberIds: [],
+      },
+    });
   } catch (error) {
     console.error("Lỗi createCircle:", error);
     return res
@@ -154,69 +205,179 @@ export const addMemberToCircle = async (req, res) => {
     if (!email) {
       return res
         .status(400)
-        .json({ message: "Vui lòng nhập email người bạn muốn thêm." });
+        .json({ message: "Vui lòng nhập email người bạn muốn mời." });
+    }
+
+    let circle = null;
+    if (isMongoConnected()) {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(404).json({ message: "Không tìm thấy vòng tròn." });
+      }
+      circle = await Circle.findOne({ _id: id, ownerId: req.userId });
+    } else {
+      const store = getMemoryStore();
+      circle = (store.circles || []).find(
+        (c) => String(c._id) === String(id) && String(c.ownerId) === String(req.userId)
+      );
+    }
+
+    if (!circle) {
+      return res.status(404).json({ message: "Không tìm thấy vòng tròn." });
     }
 
     let targetUser = null;
     if (isMongoConnected()) {
-      targetUser = await User.findOne({ email }).select("_id displayName email").lean();
+      targetUser = await User.findOne({ email }).select("_id").lean();
     } else {
       const { users } = getMemoryStore();
       targetUser = users.find((u) => String(u.email).toLowerCase() === email);
     }
 
-    if (!targetUser) {
-      return res
-        .status(404)
-        .json({ message: "Không tìm thấy tài khoản với email này." });
+    if (targetUser) {
+      const targetId = String(targetUser._id);
+      const isOwner = targetId === String(req.userId);
+      const alreadyMember = (circle.memberIds || []).map(String).includes(targetId);
+      const pendingList = Array.isArray(circle.pendingMemberIds)
+        ? circle.pendingMemberIds.map(String)
+        : [];
+      const alreadyPending = pendingList.includes(targetId);
+
+      if (!isOwner && !alreadyMember && !alreadyPending) {
+        if (!Array.isArray(circle.pendingMemberIds)) circle.pendingMemberIds = [];
+        circle.pendingMemberIds.push(targetId);
+        if (isMongoConnected()) {
+          await circle.save();
+        } else {
+          saveMemoryStore();
+        }
+
+        const actor = await findUserByIdAnyMode(req.userId);
+        const actorName = actor?.displayName || actor?.name || "Một người bạn";
+        await pushNotification({
+          userId: targetId,
+          type: "circle_invite",
+          cardId: String(circle._id),
+          actorId: String(req.userId),
+          actorName,
+          cardTitle: circle.name,
+          message: `${actorName} đã mời bạn tham gia vòng tròn riêng tư “${circle.name}”.`,
+        });
+      }
     }
 
-    const targetId = String(targetUser._id);
-    if (targetId === String(req.userId)) {
-      return res
-        .status(400)
-        .json({ message: "Bạn mặc định đã là chủ vòng tròn này." });
-    }
+    // Luôn trả về phản hồi trung tính để không làm lộ email nào đã đăng ký
+    return res.status(200).json({
+      message: "Nếu tài khoản tồn tại, lời mời tham gia vòng tròn đã được gửi.",
+      circle: {
+        _id: String(circle._id),
+        name: circle.name,
+        memberIds: (circle.memberIds || []).map(String),
+      },
+    });
+  } catch (error) {
+    console.error("Lỗi addMemberToCircle:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi gửi lời mời tham gia vòng tròn." });
+  }
+};
+
+export const acceptCircleInvite = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const uid = String(req.userId);
 
     if (isMongoConnected()) {
       if (!mongoose.Types.ObjectId.isValid(id)) {
-        return res.status(404).json({ message: "Không tìm thấy vòng tròn." });
+        return res.status(404).json({ message: "Không tìm thấy lời mời tham gia vòng tròn." });
       }
-      const circle = await Circle.findOne({ _id: id, ownerId: req.userId });
+      const circle = await Circle.findOne({ _id: id, pendingMemberIds: uid });
       if (!circle) {
-        return res.status(404).json({ message: "Không tìm thấy vòng tròn." });
+        return res.status(404).json({ message: "Không tìm thấy lời mời tham gia vòng tròn." });
       }
-      if (!circle.memberIds.includes(targetId)) {
-        circle.memberIds.push(targetId);
-        await circle.save();
+      circle.pendingMemberIds = (circle.pendingMemberIds || [])
+        .map(String)
+        .filter((pid) => pid !== uid);
+      if (!(circle.memberIds || []).map(String).includes(uid)) {
+        circle.memberIds.push(uid);
       }
+      await circle.save();
       return res.status(200).json({
-        circle: {
-          _id: String(circle._id),
-          name: circle.name,
-          memberIds: circle.memberIds,
-        },
+        message: "Đã tham gia vòng tròn riêng tư.",
+        circle: { _id: String(circle._id), name: circle.name },
       });
     }
 
     const store = getMemoryStore();
     const circle = (store.circles || []).find(
-      (c) => String(c._id) === String(id) && String(c.ownerId) === String(req.userId)
+      (c) =>
+        String(c._id) === String(id) &&
+        Array.isArray(c.pendingMemberIds) &&
+        c.pendingMemberIds.map(String).includes(uid)
     );
     if (!circle) {
-      return res.status(404).json({ message: "Không tìm thấy vòng tròn." });
+      return res.status(404).json({ message: "Không tìm thấy lời mời tham gia vòng tròn." });
     }
-    if (!circle.memberIds.includes(targetId)) {
-      circle.memberIds.push(targetId);
-      saveMemoryStore();
+    circle.pendingMemberIds = circle.pendingMemberIds
+      .map(String)
+      .filter((pid) => pid !== uid);
+    if (!Array.isArray(circle.memberIds)) circle.memberIds = [];
+    if (!circle.memberIds.map(String).includes(uid)) {
+      circle.memberIds.push(uid);
     }
-
-    return res.status(200).json({ circle });
+    saveMemoryStore();
+    return res.status(200).json({
+      message: "Đã tham gia vòng tròn riêng tư.",
+      circle: { _id: String(circle._id), name: circle.name },
+    });
   } catch (error) {
-    console.error("Lỗi addMemberToCircle:", error);
+    console.error("Lỗi acceptCircleInvite:", error);
     return res
       .status(500)
-      .json({ message: "Lỗi hệ thống khi thêm thành viên." });
+      .json({ message: "Lỗi hệ thống khi chấp nhận lời mời vòng tròn." });
+  }
+};
+
+export const declineCircleInvite = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const uid = String(req.userId);
+
+    if (isMongoConnected()) {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(404).json({ message: "Không tìm thấy lời mời tham gia vòng tròn." });
+      }
+      const circle = await Circle.findOne({ _id: id, pendingMemberIds: uid });
+      if (!circle) {
+        return res.status(404).json({ message: "Không tìm thấy lời mời tham gia vòng tròn." });
+      }
+      circle.pendingMemberIds = (circle.pendingMemberIds || [])
+        .map(String)
+        .filter((pid) => pid !== uid);
+      await circle.save();
+      return res.status(200).json({ message: "Đã từ chối lời mời tham gia vòng tròn." });
+    }
+
+    const store = getMemoryStore();
+    const circle = (store.circles || []).find(
+      (c) =>
+        String(c._id) === String(id) &&
+        Array.isArray(c.pendingMemberIds) &&
+        c.pendingMemberIds.map(String).includes(uid)
+    );
+    if (!circle) {
+      return res.status(404).json({ message: "Không tìm thấy lời mời tham gia vòng tròn." });
+    }
+    circle.pendingMemberIds = circle.pendingMemberIds
+      .map(String)
+      .filter((pid) => pid !== uid);
+    saveMemoryStore();
+    return res.status(200).json({ message: "Đã từ chối lời mời tham gia vòng tròn." });
+  } catch (error) {
+    console.error("Lỗi declineCircleInvite:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi từ chối lời mời vòng tròn." });
   }
 };
 

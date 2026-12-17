@@ -820,6 +820,7 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
   const [showYearReview, setShowYearReview] = useState(false);
   const [bookOpen, setBookOpen] = useState(false);
   const [circles, setCircles] = useState([]);
+  const [circleInvites, setCircleInvites] = useState([]);
   const [showCircleManager, setShowCircleManager] = useState(false);
   const [newCircleName, setNewCircleName] = useState("");
   const [newCircleEmails, setNewCircleEmails] = useState("");
@@ -886,6 +887,7 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
         }
       );
       setCircles(circleRes.data.circles || []);
+      setCircleInvites(circleRes.data.invites || []);
     } catch (err) {
       const msg =
         err.response?.data?.message || "Không tải được danh sách thẻ cảm xúc";
@@ -1025,10 +1027,30 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
       setNewCircleName("");
       setNewCircleEmails("");
       setSelectedCircleIds((prev) => [...prev, res.data.circle._id]);
-      showToast("Đã tạo vòng tròn riêng tư");
+      showToast(
+        res.data?.message ||
+          "Đã tạo vòng tròn và gửi lời mời đến các tài khoản hợp lệ"
+      );
       fetchFeelings();
     } catch (err) {
       showToast(err.response?.data?.message || "Không tạo được vòng tròn");
+    }
+  };
+
+  const handleRespondCircleInvite = async (circleId, accept) => {
+    try {
+      const res = await api.post(
+        `/circles/${circleId}/${accept ? "accept" : "decline"}`
+      );
+      showToast(
+        res.data?.message ||
+          (accept ? "Đã tham gia vòng tròn" : "Đã từ chối lời mời")
+      );
+      fetchFeelings();
+    } catch (err) {
+      showToast(
+        err.response?.data?.message || "Không xử lý được lời mời vòng tròn"
+      );
     }
   };
 
@@ -1467,8 +1489,57 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
                       }
                       onClick={() => toggleCircleSelection(c._id)}
                     >
-                      {c.name} ({c.memberIds?.length || 0})
+                      {c.name} ({c.memberIds?.length || 0}
+                      {c.pendingCount > 0 ? ` · ${c.pendingCount} chờ` : ""})
                     </button>
+                  ))}
+                </div>
+              )}
+
+              {circleInvites.length > 0 && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    paddingTop: 10,
+                    borderTop: "1px dashed var(--line)",
+                    display: "grid",
+                    gap: 8,
+                  }}
+                >
+                  <span style={{ fontSize: 12.5, fontWeight: 700 }}>
+                    Lời mời tham gia vòng tròn dành cho bạn:
+                  </span>
+                  {circleInvites.map((inv) => (
+                    <div
+                      key={inv._id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span style={{ fontSize: 13 }}>
+                        <strong>{inv.name}</strong> · từ {inv.ownerName}
+                      </span>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn-subtle"
+                          onClick={() => handleRespondCircleInvite(inv._id, false)}
+                        >
+                          Từ chối
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-subtle"
+                          onClick={() => handleRespondCircleInvite(inv._id, true)}
+                        >
+                          Chấp nhận
+                        </button>
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}

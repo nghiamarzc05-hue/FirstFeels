@@ -17,6 +17,10 @@ const circleSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    pendingMemberIds: {
+      type: [String],
+      default: [],
+    },
   },
   {
     timestamps: true,

@@ -10,7 +10,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["like", "reply", "new_shared_card"],
+      enum: ["like", "reply", "new_shared_card", "circle_invite"],
       required: true,
     },
     cardId: {
