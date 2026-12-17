@@ -1,5 +1,5 @@
 import { useState } from "react";
-import api, { USER_KEY } from "@/lib/axios";
+import api, { TOKEN_KEY, USER_KEY } from "@/lib/axios";
 import { CURRENCIES, SUGGESTION_REGIONS } from "@/lib/constants";
 import { t } from "@/lib/i18n";
 
@@ -72,6 +72,9 @@ export function SettingsModal({
           browserReminder,
         },
       });
+      if (res.data?.token) {
+        localStorage.setItem(TOKEN_KEY, res.data.token);
+      }
       localStorage.setItem(USER_KEY, JSON.stringify(res.data.user));
       onUserUpdated(res.data.user);
       if (draftCurrency !== currency && onChangeCurrency) {

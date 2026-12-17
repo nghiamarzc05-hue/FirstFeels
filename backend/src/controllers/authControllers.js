@@ -7,13 +7,18 @@ import { getMemoryStore, saveMemoryStore } from "../config/memoryStore.js";
 import { getJwtSecret } from "../middleware/auth.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DUMMY_BCRYPT_HASH = bcrypt.hashSync("firstfeels-timing-guard", 10);
 
-const signToken = (userId) => {
+const signToken = (userId, tokenVersion = 0) => {
   const secret = getJwtSecret();
   if (!secret) {
     throw new Error("MISSING_JWT_SECRET");
   }
-  return jwt.sign({ userId: String(userId) }, secret, { expiresIn: "14d" });
+  return jwt.sign(
+    { userId: String(userId), tv: Number(tokenVersion || 0) },
+    secret,
+    { expiresIn: "14d" }
+  );
 };
 
 export const formatUser = (user) => {
@@ -84,7 +89,7 @@ export const register = async (req, res) => {
         return res.status(409).json({ message: "Email này đã được đăng ký." });
       }
       const user = await User.create({ displayName, email, passwordHash });
-      const token = signToken(user._id);
+      const token = signToken(user._id, user.tokenVersion);
       return res.status(201).json({ token, user: formatUser(user) });
     }
 
@@ -99,13 +104,14 @@ export const register = async (req, res) => {
       displayName,
       email,
       passwordHash,
+      tokenVersion: 0,
       createdAt: now,
       updatedAt: now,
     };
     store.users.push(newUser);
     saveMemoryStore();
 
-    const token = signToken(newUser._id);
+    const token = signToken(newUser._id, newUser.tokenVersion);
     return res.status(201).json({ token, user: formatUser(newUser) });
   } catch (error) {
     if (error.message === "MISSING_JWT_SECRET") {
@@ -134,38 +140,30 @@ export const login = async (req, res) => {
 
     const store = getMemoryStore();
     const user = isMongoConnected()
-      ? await User.findOne({ email })
+      ? await User.findOne({ email }).select("+passwordHash")
       : store.users.find((u) => u.email === email);
 
+    const isGoogleOnly =
+      Boolean(user) &&
+      (user.hasPassword === false ||
+        (user.hasPassword === undefined && Boolean(user.googleId)));
     const usableHash =
       typeof user?.passwordHash === "string" && user.passwordHash.length > 0;
 
-    if (user && (user.hasPassword === false || (user.hasPassword === undefined && user.googleId))) {
-      return res.status(409).json({
+    // Luôn chạy bcrypt.compare (kể cả khi user không tồn tại / chỉ dùng Google) để cân bằng thời gian phản hồi
+    const hashToCompare =
+      user && usableHash && !isGoogleOnly ? user.passwordHash : DUMMY_BCRYPT_HASH;
+    const matched = await verifyPassword(password, hashToCompare);
+    const valid = Boolean(user && usableHash && !isGoogleOnly && matched);
+
+    if (!valid) {
+      return res.status(401).json({
         message:
-          "Tài khoản này đăng nhập bằng Google. Hãy bấm nút Google bên dưới, hoặc đặt mật khẩu trong phần Cài đặt của app.",
+          "Email hoặc mật khẩu chưa đúng. Nếu trước đó bạn dùng Google, hãy chọn đăng nhập bằng Google bên dưới.",
       });
     }
 
-    if (user && !usableHash) {
-      return res.status(409).json({
-        message:
-          "Tài khoản này chưa có mật khẩu trên hệ thống. Hãy đặt lại mật khẩu (xem hướng dẫn reset mật khẩu), rồi đăng nhập lại.",
-      });
-    }
-
-    let valid = false;
-    if (user && usableHash) {
-      valid = await verifyPassword(password, user.passwordHash);
-    }
-
-    if (!user || !valid) {
-      return res
-        .status(401)
-        .json({ message: "Email hoặc mật khẩu chưa đúng." });
-    }
-
-    const token = signToken(user._id);
+    const token = signToken(user._id, user.tokenVersion);
     return res.status(200).json({ token, user: formatUser(user) });
   } catch (error) {
     if (error.message === "MISSING_JWT_SECRET") {
@@ -196,27 +194,12 @@ export const getMe = async (req, res) => {
 const configuredGoogleClientId = () =>
   String(process.env.GOOGLE_CLIENT_ID || "").trim();
 
-const googleMockAllowed = () =>
-  !process.env.VERCEL &&
-  process.env.NODE_ENV !== "production" &&
-  !configuredGoogleClientId();
-
-const isLoopbackRequest = (req) => {
-  const address = String(req.socket?.remoteAddress || req.ip || "");
-  return (
-    address === "127.0.0.1" ||
-    address === "::1" ||
-    address === "::ffff:127.0.0.1"
-  );
-};
-
 export const getAuthConfig = (req, res) => {
   const clientId = configuredGoogleClientId();
-  const mockAllowed = googleMockAllowed();
   const oauthConfigured = Boolean(clientId);
   return res.status(200).json({
-    googleEnabled: oauthConfigured || mockAllowed,
-    googleMode: oauthConfigured ? "oauth" : mockAllowed ? "local-mock" : "disabled",
+    googleEnabled: oauthConfigured,
+    googleMode: oauthConfigured ? "oauth" : "disabled",
     oauthConfigured,
     googleClientId: oauthConfigured ? clientId : "",
   });
@@ -224,73 +207,62 @@ export const getAuthConfig = (req, res) => {
 
 export const googleLogin = async (req, res) => {
   try {
-    let email = "";
-    let displayName = "";
-    let googleId = "";
-
     const configuredClientId = configuredGoogleClientId();
-    const credential = String(req.body?.credential || "").trim();
-    if (credential) {
-      if (!configuredClientId) {
-        return res.status(503).json({
-          message:
-            "Đăng nhập Google chưa được cấu hình trên máy chủ này. Vui lòng đăng nhập bằng email và mật khẩu.",
-        });
-      }
-      const verifyRes = await fetch(
-        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(
-          credential
-        )}`,
-        { signal: AbortSignal.timeout(10000) }
-      );
-      if (!verifyRes.ok) {
-        return res
-          .status(401)
-          .json({ message: "Token Google không hợp lệ hoặc đã hết hạn." });
-      }
-      const payload = await verifyRes.json();
-      const validIssuers = new Set([
-        "https://accounts.google.com",
-        "accounts.google.com",
-      ]);
-      if (payload.iss && !validIssuers.has(String(payload.iss))) {
-        return res
-          .status(401)
-          .json({ message: "Nguồn phát hành token Google không hợp lệ." });
-      }
-      if (payload.aud !== configuredClientId) {
-        return res
-          .status(401)
-          .json({ message: "Client ID Google không khớp cấu hình." });
-      }
-      const isEmailVerified =
-        payload.email_verified === true || payload.email_verified === "true";
-      if (!isEmailVerified) {
-        return res
-          .status(401)
-          .json({ message: "Tài khoản Google chưa xác minh email." });
-      }
-      email = String(payload.email || "").trim().toLowerCase();
-      displayName =
-        String(payload.name || payload.given_name || "").trim() ||
-        email.split("@")[0];
-      googleId = String(payload.sub || "");
-    } else if (googleMockAllowed() && isLoopbackRequest(req)) {
-      // Chỉ cho đăng nhập Google nhanh khi chạy dev trên máy local (không phải production)
-      email = String(req.body?.email || "").trim().toLowerCase();
-      displayName =
-        String(req.body?.displayName || "").trim() ||
-        (email ? email.split("@")[0] : "");
-      googleId = `local-google-${email}`;
-    }
-
-    if (!email) {
+    if (!configuredClientId) {
       return res.status(503).json({
         message:
           "Đăng nhập Google chưa được cấu hình trên máy chủ này. Vui lòng đăng nhập bằng email và mật khẩu.",
       });
     }
-    if (!EMAIL_REGEX.test(email)) {
+
+    const credential = String(req.body?.credential || "").trim();
+    if (!credential) {
+      return res.status(400).json({
+        message: "Thiếu thông tin xác thực từ Google.",
+      });
+    }
+
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(
+        credential
+      )}`,
+      { signal: AbortSignal.timeout(10000) }
+    );
+    if (!verifyRes.ok) {
+      return res
+        .status(401)
+        .json({ message: "Token Google không hợp lệ hoặc đã hết hạn." });
+    }
+    const payload = await verifyRes.json();
+    const validIssuers = new Set([
+      "https://accounts.google.com",
+      "accounts.google.com",
+    ]);
+    if (payload.iss && !validIssuers.has(String(payload.iss))) {
+      return res
+        .status(401)
+        .json({ message: "Nguồn phát hành token Google không hợp lệ." });
+    }
+    if (payload.aud !== configuredClientId) {
+      return res
+        .status(401)
+        .json({ message: "Client ID Google không khớp cấu hình." });
+    }
+    const isEmailVerified =
+      payload.email_verified === true || payload.email_verified === "true";
+    if (!isEmailVerified) {
+      return res
+        .status(401)
+        .json({ message: "Tài khoản Google chưa xác minh email." });
+    }
+
+    const email = String(payload.email || "").trim().toLowerCase();
+    const displayName =
+      String(payload.name || payload.given_name || "").trim() ||
+      email.split("@")[0];
+    const googleId = String(payload.sub || "");
+
+    if (!email || !EMAIL_REGEX.test(email)) {
       return res
         .status(400)
         .json({ message: "Email tài khoản Google không hợp lệ." });
@@ -308,19 +280,11 @@ export const googleLogin = async (req, res) => {
           googleId,
           hasPassword: false,
         });
-      } else {
-        if (!credential && !user.googleId) {
-          return res.status(409).json({
-            message:
-              "Email này đã đăng ký bằng mật khẩu, vui lòng đăng nhập bằng mật khẩu.",
-          });
-        }
-        if (googleId && !user.googleId) {
-          user.googleId = googleId;
-          await user.save();
-        }
+      } else if (googleId && !user.googleId) {
+        user.googleId = googleId;
+        await user.save();
       }
-      const token = signToken(user._id);
+      const token = signToken(user._id, user.tokenVersion);
       return res.status(200).json({ token, user: formatUser(user) });
     }
 
@@ -335,21 +299,17 @@ export const googleLogin = async (req, res) => {
         passwordHash: randomHash,
         googleId,
         hasPassword: false,
+        tokenVersion: 0,
         createdAt: now,
         updatedAt: now,
       };
       store.users.push(user);
       saveMemoryStore();
-    } else if (!credential && !user.googleId) {
-      return res.status(409).json({
-        message:
-          "Email này đã đăng ký bằng mật khẩu, vui lòng đăng nhập bằng mật khẩu.",
-      });
     } else if (googleId && !user.googleId) {
       user.googleId = googleId;
       saveMemoryStore();
     }
-    const token = signToken(user._id);
+    const token = signToken(user._id, user.tokenVersion);
     return res.status(200).json({ token, user: formatUser(user) });
   } catch (error) {
     console.error("Lỗi googleLogin:", error);
@@ -366,8 +326,10 @@ export const updateProfileAndSettings = async (req, res) => {
     const currentPassword = req.body?.currentPassword;
     const prefs = req.body?.preferences;
 
+    let passwordChanged = false;
+
     if (isMongoConnected()) {
-      const user = await User.findById(req.userId);
+      const user = await User.findById(req.userId).select("+passwordHash");
       if (!user) {
         return res.status(404).json({ message: "Không tìm thấy người dùng." });
       }
@@ -392,6 +354,8 @@ export const updateProfileAndSettings = async (req, res) => {
         }
         user.passwordHash = await bcrypt.hash(newPassword, 10);
         user.hasPassword = true;
+        user.tokenVersion = Number(user.tokenVersion || 0) + 1;
+        passwordChanged = true;
       }
       if (prefs && typeof prefs === "object") {
         user.preferences = {
@@ -414,7 +378,12 @@ export const updateProfileAndSettings = async (req, res) => {
         };
       }
       await user.save();
-      return res.status(200).json({ user: formatUser(user) });
+      return res.status(200).json({
+        user: formatUser(user),
+        ...(passwordChanged
+          ? { token: signToken(user._id, user.tokenVersion) }
+          : {}),
+      });
     }
 
     const store = getMemoryStore();
@@ -445,6 +414,8 @@ export const updateProfileAndSettings = async (req, res) => {
       }
       user.passwordHash = await bcrypt.hash(newPassword, 10);
       user.hasPassword = true;
+      user.tokenVersion = Number(user.tokenVersion || 0) + 1;
+      passwordChanged = true;
     }
     if (prefs && typeof prefs === "object") {
       const curPrefs = user.preferences || {};
@@ -470,7 +441,12 @@ export const updateProfileAndSettings = async (req, res) => {
     user.updatedAt = new Date().toISOString();
     saveMemoryStore();
 
-    return res.status(200).json({ user: formatUser(user) });
+    return res.status(200).json({
+      user: formatUser(user),
+      ...(passwordChanged
+        ? { token: signToken(user._id, user.tokenVersion) }
+        : {}),
+    });
   } catch (error) {
     console.error("Lỗi updateProfileAndSettings:", error);
     return res

@@ -9,12 +9,17 @@ import {
   savePushSubscription,
 } from "../controllers/authControllers.js";
 import { requireAuth } from "../middleware/auth.js";
+import {
+  loginLimiter,
+  registerLimiter,
+  googleAuthLimiter,
+} from "../middleware/rateLimit.js";
 
 const router = express.Router();
 
-router.post("/register", register);
-router.post("/login", login);
-router.post("/google", googleLogin);
+router.post("/register", registerLimiter, register);
+router.post("/login", loginLimiter, login);
+router.post("/google", googleAuthLimiter, googleLogin);
 router.get("/config", getAuthConfig);
 router.get("/me", requireAuth, getMe);
 router.patch("/me", requireAuth, updateProfileAndSettings);
