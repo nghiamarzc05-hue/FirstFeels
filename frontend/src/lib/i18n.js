@@ -119,6 +119,11 @@ export const TRANSLATIONS = {
     settingsCurrency: "Đơn vị tiền tệ",
     settingsReminder: "Nhắc nhở trình duyệt khi thẻ tới hạn viết phần Sau",
     settingsSave: "Lưu cài đặt",
+    pwaBadgeStandalone: "✓ Đang mở dạng ứng dụng (Standalone)",
+    pwaBadgeInstall: "Cài đặt ứng dụng (PWA)",
+    pwaTitle: "Thêm FirstFeels vào màn hình chính",
+    pwaGuide:
+      "iPhone Safari: bấm Chia sẻ (□↑) → Thêm vào MH chính. Android / Chrome: mở menu ⋮ → Cài đặt ứng dụng để mở toàn màn hình không thanh địa chỉ.",
   },
   ja: {
     tagline: "はじめての感覚を、そのまま残す。",
@@ -234,6 +239,11 @@ export const TRANSLATIONS = {
     settingsCurrency: "通貨単位",
     settingsReminder: "期限が来たカードのブラウザ通知を有効にする",
     settingsSave: "設定を保存",
+    pwaBadgeStandalone: "✓ アプリモードで起動中 (Standalone)",
+    pwaBadgeInstall: "アプリとしてインストール (PWA)",
+    pwaTitle: "FirstFeelsをホーム画面に追加",
+    pwaGuide:
+      "iPhone Safari: 共有 (□↑) → ホーム画面に追加。Android / Chrome: メニュー (⋮) → アプリをインストールで全画面表示できます。",
   },
   en: {
     tagline: "Freeze your first-time feelings before they fade.",
@@ -349,6 +359,11 @@ export const TRANSLATIONS = {
     settingsCurrency: "Currency",
     settingsReminder: "Browser reminders when cards are due for After notes",
     settingsSave: "Save settings",
+    pwaBadgeStandalone: "✓ Running in app mode (Standalone)",
+    pwaBadgeInstall: "Install App (PWA)",
+    pwaTitle: "Add FirstFeels to Home Screen",
+    pwaGuide:
+      "iPhone Safari: tap Share (□↑) → Add to Home Screen. Android / Chrome: open menu (⋮) → Install app for full-screen standalone mode.",
   },
 };
 

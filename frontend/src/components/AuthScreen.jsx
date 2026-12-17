@@ -9,8 +9,6 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [googlePromptOpen, setGooglePromptOpen] = useState(false);
-  const [googleEmail, setGoogleEmail] = useState("");
   const [googleConfig, setGoogleConfig] = useState({
     enabled: false,
     mode: "disabled",
@@ -19,6 +17,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
   const [googleLoadError, setGoogleLoadError] = useState("");
   const googleBtnRef = useRef(null);
   const googleCallbackRef = useRef(null);
+  const lastGoogleWidthRef = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -79,13 +78,28 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
     let alive = true;
     setGoogleLoadError("");
 
-    const renderGoogleButton = () => {
+    const measureGoogleWidth = () => {
+      const slot = googleBtnRef.current;
+      if (!slot) return 280;
+      const rectW = slot.getBoundingClientRect?.().width || 0;
+      const parentW = slot.parentElement?.getBoundingClientRect?.().width || 0;
+      const raw = rectW || parentW || 280;
+      return Math.max(200, Math.min(400, Math.floor(raw)));
+    };
+
+    const renderGoogleButton = (force = false) => {
       if (!alive || !googleBtnRef.current || !window.google?.accounts?.id) return;
       try {
-        const btnWidth = Math.min(
-          380,
-          Math.max(220, Math.floor(googleBtnRef.current.offsetWidth || 320))
-        );
+        const btnWidth = measureGoogleWidth();
+        if (
+          !force &&
+          lastGoogleWidthRef.current &&
+          Math.abs(btnWidth - lastGoogleWidthRef.current) < 4
+        ) {
+          return;
+        }
+        lastGoogleWidthRef.current = btnWidth;
+
         const isDark =
           document.documentElement.dataset.theme === "dark" ||
           (document.documentElement.dataset.theme !== "light" &&
@@ -118,10 +132,18 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
       }
     };
 
+    let resizeObs = null;
+    if (typeof ResizeObserver !== "undefined" && googleBtnRef.current) {
+      const target = googleBtnRef.current.parentElement || googleBtnRef.current;
+      resizeObs = new ResizeObserver(() => renderGoogleButton(false));
+      resizeObs.observe(target);
+    }
+
     if (window.google?.accounts?.id) {
-      renderGoogleButton();
+      renderGoogleButton(true);
       return () => {
         alive = false;
+        resizeObs?.disconnect();
       };
     }
 
@@ -135,7 +157,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
       document.head.appendChild(script);
     }
 
-    const onLoad = () => renderGoogleButton();
+    const onLoad = () => renderGoogleButton(true);
     const onError = () => {
       if (alive) {
         setGoogleLoadError(
@@ -149,38 +171,11 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
 
     return () => {
       alive = false;
+      resizeObs?.disconnect();
       script.removeEventListener("load", onLoad);
       script.removeEventListener("error", onError);
     };
   }, [googleConfig.mode, googleConfig.clientId, lang]);
-
-  const handleGoogleLogin = async (e) => {
-    e.preventDefault();
-    const trimmed = googleEmail.trim();
-    if (!trimmed || !trimmed.includes("@")) {
-      setErrorMessage("Nhập email Google hợp lệ để tiếp tục.");
-      return;
-    }
-    setSubmitting(true);
-    setErrorMessage("");
-    try {
-      const res = await api.post("/auth/google", {
-        email: trimmed,
-        displayName: trimmed.split("@")[0],
-      });
-      const { token, user } = res.data;
-      localStorage.setItem(TOKEN_KEY, token);
-      localStorage.setItem(USER_KEY, JSON.stringify(user));
-      showToast(`Đã đăng nhập bằng Google (${user.displayName})`);
-      onAuthSuccess(user);
-    } catch (err) {
-      setErrorMessage(
-        err.response?.data?.message || "Không đăng nhập được bằng Google."
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -223,14 +218,6 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
         err.response?.data?.message ||
         "Không kết nối được máy chủ. Vui lòng kiểm tra backend.";
       setErrorMessage(message);
-      if (
-        err.response?.status === 409 &&
-        message.includes("Google") &&
-        googleConfig.mode === "local-mock"
-      ) {
-        setGoogleEmail(trimmedEmail);
-        setGooglePromptOpen(true);
-      }
     } finally {
       setSubmitting(false);
     }
@@ -338,7 +325,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
           </div>
         </form>
 
-        {googleConfig.enabled && (
+        {googleConfig.enabled && googleConfig.mode === "oauth" && (
           <div
             style={{
               marginTop: 14,
@@ -346,80 +333,33 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
               borderTop: "1px solid var(--line)",
             }}
           >
-            {googleConfig.mode === "oauth" ? (
-              <div style={{ display: "grid", gap: 8 }}>
-                <div
+            <div style={{ display: "grid", gap: 8 }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "center",
+                  minHeight: 44,
+                  width: "100%",
+                  maxWidth: "100%",
+                  opacity: submitting ? 0.6 : 1,
+                  pointerEvents: submitting ? "none" : "auto",
+                }}
+              >
+                <div ref={googleBtnRef} className="google-btn-slot" />
+              </div>
+              {googleLoadError && (
+                <p
                   style={{
-                    display: "flex",
-                    justifyContent: "center",
-                    minHeight: 44,
-                    opacity: submitting ? 0.6 : 1,
-                    pointerEvents: submitting ? "none" : "auto",
+                    fontSize: 13,
+                    color: "var(--accent-ink)",
+                    textAlign: "center",
+                    margin: 0,
                   }}
                 >
-                  <div ref={googleBtnRef} style={{ width: "100%", display: "flex", justifyContent: "center" }} />
-                </div>
-                {googleLoadError && (
-                  <p style={{ fontSize: 13, color: "var(--accent-ink)", textAlign: "center", margin: 0 }}>
-                    {googleLoadError}
-                  </p>
-                )}
-              </div>
-            ) : !googlePromptOpen ? (
-              <button
-                type="button"
-                className="btn-ghost"
-                style={{
-                  width: "100%",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                }}
-                onClick={() => setGooglePromptOpen(true)}
-                disabled={submitting}
-              >
-                <span style={{ fontWeight: 800 }}>G</span>{" "}
-                {t(lang, "googleBtn")}
-              </button>
-            ) : (
-              <form
-                onSubmit={handleGoogleLogin}
-                style={{ display: "grid", gap: 8 }}
-              >
-                <input
-                  type="email"
-                  placeholder="Nhập email Google của bạn…"
-                  value={googleEmail}
-                  onChange={(e) => setGoogleEmail(e.target.value)}
-                  style={{
-                    width: "100%",
-                    border: "1px solid var(--line)",
-                    borderRadius: 11,
-                    background: "var(--surface-2)",
-                    padding: "10px 12px",
-                    minHeight: 42,
-                  }}
-                />
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn-subtle"
-                    onClick={() => setGooglePromptOpen(false)}
-                  >
-                    Huỷ
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn"
-                    style={{ flex: 1 }}
-                    disabled={submitting}
-                  >
-                    Tiếp tục với Google
-                  </button>
-                </div>
-              </form>
-            )}
+                  {googleLoadError}
+                </p>
+              )}
+            </div>
           </div>
         )}
       </section>

@@ -996,6 +996,12 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
           block: "center",
         });
       }, 200);
+      params.delete("quick");
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${
+        nextSearch ? `?${nextSearch}` : ""
+      }${window.location.hash || ""}`;
+      window.history.replaceState({}, "", nextUrl);
     }
   }, []);
 

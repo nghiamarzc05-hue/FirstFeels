@@ -1,4 +1,4 @@
-const CACHE_NAME = "firstfeels-shell-v3";
+const CACHE_NAME = "firstfeels-shell-v4";
 const SHELL_URLS = [
   "/",
   "/index.html",
@@ -12,10 +12,15 @@ const SHELL_URLS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.addAll(SHELL_URLS))
-      .catch(() => {})
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(
+        SHELL_URLS.map((url) =>
+          cache.add(url).catch((err) => {
+            console.warn("[FirstFeels SW] Không cache được tài nguyên shell:", url, err?.message || err);
+          })
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -127,13 +132,26 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || "/";
+  const targetUrl = new URL(
+    event.notification.data?.url || "/",
+    self.location.origin
+  ).href;
+
   event.waitUntil(
     self.clients
       .matchAll({ type: "window", includeUncontrolled: true })
-      .then((clients) => {
+      .then(async (clients) => {
         for (const client of clients) {
-          if ("focus" in client) return client.focus();
+          if (client.url.startsWith(self.location.origin)) {
+            if (client.url !== targetUrl && "navigate" in client) {
+              try {
+                await client.navigate(targetUrl);
+              } catch (err) {
+                console.warn("[FirstFeels SW] Không chuyển được link thông báo:", err?.message || err);
+              }
+            }
+            if ("focus" in client) return client.focus();
+          }
         }
         if (self.clients.openWindow) {
           return self.clients.openWindow(targetUrl);

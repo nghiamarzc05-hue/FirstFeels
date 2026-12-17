@@ -38,7 +38,14 @@ export default function App() {
   const [checkingAuth, setCheckingAuth] = useState(() =>
     Boolean(localStorage.getItem(TOKEN_KEY))
   );
-  const [activeTab, setActiveTab] = useState("dashboard");
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get("quick") === "1" ? "feelings" : "dashboard";
+    } catch {
+      return "dashboard";
+    }
+  });
   const [manageTab, setManageTab] = useState("health");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
@@ -142,8 +149,13 @@ export default function App() {
     }
   }, []);
 
+  useEffect(() => {
+    document.documentElement.lang = lang || "vi";
+  }, [lang]);
+
   const handleChangeLang = (nextLang) => {
     setLang(nextLang);
+    document.documentElement.lang = nextLang || "vi";
     try {
       localStorage.setItem("firstfeels-lang", nextLang);
     } catch {
@@ -351,7 +363,13 @@ export default function App() {
           <AuthScreen
             onAuthSuccess={(loggedInUser) => {
               setUser(loggedInUser);
-              setActiveTab("dashboard");
+              let isQuick = false;
+              try {
+                isQuick = new URLSearchParams(window.location.search).get("quick") === "1";
+              } catch {
+                isQuick = false;
+              }
+              setActiveTab(isQuick ? "feelings" : "dashboard");
               fetchNotifications();
             }}
             showToast={showToast}
