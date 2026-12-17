@@ -95,7 +95,16 @@ app.get("/api/health", (req, res) => {
   const hasMongo = Boolean(
     (process.env.MONGO_URI || process.env.MONGODB_CONNECTIONSTRING || "").trim()
   );
-  res.json({
+  const hasJwtSecret = Boolean(getJwtSecret());
+  if (!hasJwtSecret) {
+    return res.status(503).json({
+      ok: false,
+      app: "FirstFeels",
+      mode: hasMongo ? "mongodb" : "in-memory",
+      error: "MISSING_JWT_SECRET",
+    });
+  }
+  return res.json({
     ok: true,
     app: "FirstFeels",
     mode: hasMongo ? "mongodb" : "in-memory",

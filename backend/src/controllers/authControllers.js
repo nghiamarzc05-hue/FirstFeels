@@ -8,6 +8,11 @@ import { getJwtSecret } from "../middleware/auth.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DUMMY_BCRYPT_HASH = bcrypt.hashSync("firstfeels-timing-guard", 10);
+const NEUTRAL_REGISTER_RESPONSE = {
+  accepted: true,
+  message:
+    "Yêu cầu đăng ký đã được tiếp nhận. Nếu email chưa có tài khoản, tài khoản mới đã sẵn sàng — vui lòng đăng nhập bằng email và mật khẩu vừa tạo.",
+};
 
 const signToken = (userId, tokenVersion = 0) => {
   const secret = getJwtSecret();
@@ -90,40 +95,28 @@ export const register = async (req, res) => {
 
     if (isMongoConnected()) {
       const existing = await User.findOne({ email });
-      if (existing) {
-        return res.status(400).json({
-          message:
-            "Không thể hoàn tất đăng ký với thông tin này. Vui lòng kiểm tra lại email hoặc thử đăng nhập.",
-        });
+      if (!existing) {
+        await User.create({ displayName, email, passwordHash });
       }
-      const user = await User.create({ displayName, email, passwordHash });
-      const token = signToken(user._id, user.tokenVersion);
-      return res.status(201).json({ token, user: formatUser(user) });
+      return res.status(202).json(NEUTRAL_REGISTER_RESPONSE);
     }
 
     const store = getMemoryStore();
-    if (store.users.some((u) => u.email === email)) {
-      return res.status(400).json({
-        message:
-          "Không thể hoàn tất đăng ký với thông tin này. Vui lòng kiểm tra lại email hoặc thử đăng nhập.",
+    if (!store.users.some((u) => u.email === email)) {
+      const now = new Date().toISOString();
+      store.users.push({
+        _id: crypto.randomUUID(),
+        displayName,
+        email,
+        passwordHash,
+        tokenVersion: 0,
+        createdAt: now,
+        updatedAt: now,
       });
+      saveMemoryStore();
     }
 
-    const now = new Date().toISOString();
-    const newUser = {
-      _id: crypto.randomUUID(),
-      displayName,
-      email,
-      passwordHash,
-      tokenVersion: 0,
-      createdAt: now,
-      updatedAt: now,
-    };
-    store.users.push(newUser);
-    saveMemoryStore();
-
-    const token = signToken(newUser._id, newUser.tokenVersion);
-    return res.status(201).json({ token, user: formatUser(newUser) });
+    return res.status(202).json(NEUTRAL_REGISTER_RESPONSE);
   } catch (error) {
     if (error.message === "MISSING_JWT_SECRET") {
       return res
@@ -131,10 +124,7 @@ export const register = async (req, res) => {
         .json({ message: "Thiếu cấu hình JWT_SECRET trên máy chủ." });
     }
     if (error.code === 11000) {
-      return res.status(400).json({
-        message:
-          "Không thể hoàn tất đăng ký với thông tin này. Vui lòng kiểm tra lại email hoặc thử đăng nhập.",
-      });
+      return res.status(202).json(NEUTRAL_REGISTER_RESPONSE);
     }
     console.error("Lỗi khi đăng ký:", error);
     return res.status(500).json({ message: "Lỗi hệ thống khi đăng ký." });
@@ -269,6 +259,10 @@ export const googleLogin = async (req, res) => {
         .status(401)
         .json({ message: "Tài khoản Google chưa xác minh email." });
     }
+    const expSec = Number(payload.exp || 0);
+    if (!Number.isFinite(expSec) || expSec * 1000 <= Date.now()) {
+      return res.status(401).json({ message: "Token Google đã hết hạn." });
+    }
 
     const email = String(payload.email || "").trim().toLowerCase();
     const displayName =
@@ -291,7 +285,10 @@ export const googleLogin = async (req, res) => {
     }
 
     if (isMongoConnected()) {
-      let user = await User.findOne({ email });
+      let user = await User.findOne({ googleId });
+      if (!user) {
+        user = await User.findOne({ email });
+      }
       if (!user) {
         user = await User.create({
           displayName: displayName || "Người dùng Google",
@@ -322,7 +319,10 @@ export const googleLogin = async (req, res) => {
     }
 
     const store = getMemoryStore();
-    let user = store.users.find((u) => u.email === email);
+    let user = store.users.find((u) => u.googleId === googleId);
+    if (!user) {
+      user = store.users.find((u) => u.email === email);
+    }
     if (!user) {
       const now = new Date().toISOString();
       user = {

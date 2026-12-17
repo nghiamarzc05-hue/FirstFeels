@@ -9,6 +9,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [infoMessage, setInfoMessage] = useState("");
   const [googleConfig, setGoogleConfig] = useState({
     enabled: false,
     mode: "disabled",
@@ -45,6 +46,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
   const switchMode = (next) => {
     setMode(next);
     setErrorMessage("");
+    setInfoMessage("");
   };
 
   const handleGoogleCredential = async (response) => {
@@ -55,6 +57,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
     }
     setSubmitting(true);
     setErrorMessage("");
+    setInfoMessage("");
     try {
       const res = await api.post("/auth/google", { credential });
       const { token, user } = res.data;
@@ -156,6 +159,7 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage("");
+    setInfoMessage("");
 
     const trimmedEmail = email.trim();
     const trimmedName = displayName.trim();
@@ -178,6 +182,16 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
           : { displayName: trimmedName, email: trimmedEmail, password };
 
       const res = await api.post(endpoint, payload);
+      if (mode === "register" && res.data?.accepted && !res.data?.token) {
+        setMode("login");
+        setPassword("");
+        setInfoMessage(
+          res.data.message ||
+            "Yêu cầu đăng ký đã được tiếp nhận — vui lòng đăng nhập bằng email và mật khẩu vừa tạo."
+        );
+        showToast("Đã tiếp nhận đăng ký — hãy đăng nhập để bắt đầu");
+        return;
+      }
       const { token, user } = res.data;
 
       localStorage.setItem(TOKEN_KEY, token);
@@ -229,6 +243,11 @@ export function AuthScreen({ onAuthSuccess, showToast, lang = "vi" }) {
         </div>
 
         {errorMessage && <div className="auth-error">{errorMessage}</div>}
+        {infoMessage && (
+          <div className="auth-info" role="status">
+            {infoMessage}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} noValidate>
           {mode === "register" && (
