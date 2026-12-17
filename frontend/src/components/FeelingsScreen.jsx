@@ -981,6 +981,12 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
   }, [fetchFeelings, fetchSuggestions]);
 
   useEffect(() => {
+    const onSynced = () => fetchFeelings();
+    window.addEventListener("firstfeels-offline-synced", onSynced);
+    return () => window.removeEventListener("firstfeels-offline-synced", onSynced);
+  }, [fetchFeelings]);
+
+  useEffect(() => {
     const savedRegion = user?.preferences?.region;
     if (savedRegion && savedRegion !== suggestionRegion) {
       setSuggestionRegion(savedRegion);

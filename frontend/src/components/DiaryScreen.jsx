@@ -49,6 +49,12 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
   }, [fetchDiary]);
 
   useEffect(() => {
+    const onSynced = () => fetchDiary();
+    window.addEventListener("firstfeels-offline-synced", onSynced);
+    return () => window.removeEventListener("firstfeels-offline-synced", onSynced);
+  }, [fetchDiary]);
+
+  useEffect(() => {
     if (loading || hasAutoLoadedRef.current) return;
     hasAutoLoadedRef.current = true;
     const match = entries.find((e) => e.date === date);

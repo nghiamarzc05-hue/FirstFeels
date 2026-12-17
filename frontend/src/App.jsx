@@ -53,6 +53,7 @@ export default function App() {
   const notifiedDueRef = useRef(false);
   const browserReminderRef = useRef(Boolean(user?.preferences?.browserReminder));
   const userIdRef = useRef(user?._id || null);
+  const syncingOfflineRef = useRef(false);
 
   useEffect(() => {
     browserReminderRef.current = Boolean(user?.preferences?.browserReminder);
@@ -209,17 +210,23 @@ export default function App() {
     }
   }, []);
 
-  const handleSyncOffline = useCallback(async () => {
-    if (!localStorage.getItem(TOKEN_KEY)) return;
+  const handleSyncOffline = useCallback(async (explicitUserId) => {
+    if (!localStorage.getItem(TOKEN_KEY) || syncingOfflineRef.current) return;
+    syncingOfflineRef.current = true;
     try {
-      const result = await syncOfflineQueue(api);
+      const targetUserId =
+        typeof explicitUserId === "string" ? explicitUserId : userIdRef.current;
+      const result = await syncOfflineQueue(api, targetUserId);
       setOfflineCount(result.remaining);
       if (result.synced > 0) {
         showToast(`Đã đồng bộ ${result.synced} ghi chép offline lên máy chủ`);
         fetchNotifications();
+        window.dispatchEvent(new Event("firstfeels-offline-synced"));
       }
     } catch (err) {
       console.error("[ui] Đồng bộ offline thất bại:", err?.message || err);
+    } finally {
+      syncingOfflineRef.current = false;
     }
   }, [fetchNotifications, showToast]);
 
@@ -382,7 +389,10 @@ export default function App() {
         ) : !user ? (
           <AuthScreen
             onAuthSuccess={(loggedInUser) => {
+              const uid = loggedInUser?._id || null;
+              userIdRef.current = uid;
               setUser(loggedInUser);
+              setOfflineCount(getOfflineQueue(uid).length);
               let isQuick = false;
               try {
                 isQuick = new URLSearchParams(window.location.search).get("quick") === "1";
@@ -391,6 +401,9 @@ export default function App() {
               }
               setActiveTab(isQuick ? "feelings" : "dashboard");
               fetchNotifications();
+              if (typeof navigator === "undefined" || navigator.onLine !== false) {
+                handleSyncOffline(uid);
+              }
             }}
             showToast={showToast}
             lang={lang}
