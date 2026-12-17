@@ -28,13 +28,45 @@ if (!getJwtSecret()) {
 
 const PORT = process.env.PORT || 5001;
 const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true;
+  if (process.env.CLIENT_URL) {
+    const allowed = process.env.CLIENT_URL.split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return allowed.includes(origin);
+  }
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+    return process.env.NODE_ENV !== "production" || !process.env.VERCEL;
+  }
+  if (origin === "https://firstfeels.vercel.app") return true;
+  if (
+    process.env.VERCEL &&
+    /^https:\/\/firstfeels-[a-z0-9-]+\.vercel\.app$/i.test(origin)
+  ) {
+    return true;
+  }
+  return false;
+};
+
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  next();
+});
 
 app.use(express.json({ limit: "12mb" }));
 app.use(
   cors({
-    origin: process.env.CLIENT_URL
-      ? process.env.CLIENT_URL.split(",").map((s) => s.trim())
-      : true,
+    origin: (origin, callback) => {
+      if (isAllowedOrigin(origin)) return callback(null, true);
+      return callback(null, false);
+    },
     credentials: true,
   })
 );
@@ -53,10 +85,13 @@ app.use(async (req, res, next) => {
 });
 
 app.get("/api/health", (req, res) => {
+  const hasMongo = Boolean(
+    (process.env.MONGO_URI || process.env.MONGODB_CONNECTIONSTRING || "").trim()
+  );
   res.json({
     ok: true,
     app: "FirstFeels",
-    mode: (process.env.MONGO_URI || "").trim() ? "mongodb" : "in-memory",
+    mode: hasMongo ? "mongodb" : "in-memory",
   });
 });
 
