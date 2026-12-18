@@ -1121,6 +1121,10 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
       showToast("Điền “việc gì lần đầu” và “trước đó mình tưởng…” trước nha");
       return;
     }
+    if (visibility === "circle" && selectedCircleIds.length === 0) {
+      showToast("Vui lòng chọn ít nhất một vòng tròn riêng tư trước khi lưu");
+      return;
+    }
 
     const payload = {
       title: title.trim(),

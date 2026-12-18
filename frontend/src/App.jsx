@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api, { TOKEN_KEY, USER_KEY } from "@/lib/axios";
-import { getOfflineQueue, syncOfflineQueue, clearOfflineQueue } from "@/lib/offlineQueue";
+import { getOfflineQueue, syncOfflineQueue } from "@/lib/offlineQueue";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AuthScreen } from "@/components/AuthScreen";
 import { FeelingsScreen } from "@/components/FeelingsScreen";
 import { MoneyScreen } from "@/components/MoneyScreen";
@@ -48,6 +49,7 @@ export default function App() {
   });
   const [manageTab, setManageTab] = useState("health");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const toastTimerRef = useRef(null);
   const notifiedDueRef = useRef(false);
@@ -222,6 +224,12 @@ export default function App() {
         showToast(`Đã đồng bộ ${result.synced} ghi chép offline lên máy chủ`);
         fetchNotifications();
         window.dispatchEvent(new Event("firstfeels-offline-synced"));
+      } else if (result.deadLettered > 0) {
+        const firstReason =
+          result.deadLetterItems?.[0]?.reason || "dữ liệu không hợp lệ";
+        showToast(
+          `Có ${result.deadLettered} ghi chép offline lỗi (${firstReason}) — đã chuyển sang mục lưu lỗi thay vì xoá.`
+        );
       }
     } catch (err) {
       console.error("[ui] Đồng bộ offline thất bại:", err?.message || err);
@@ -301,7 +309,8 @@ export default function App() {
     }
   }, [activeTab, user, fetchNotifications, refreshTaskCount]);
 
-  const handleLogout = () => {
+  const performLogout = () => {
+    setConfirmLogoutOpen(false);
     const activeToken = localStorage.getItem(TOKEN_KEY);
     if (activeToken) {
       api
@@ -312,7 +321,6 @@ export default function App() {
         )
         .catch(() => {});
     }
-    clearOfflineQueue(userIdRef.current);
     setOfflineCount(0);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
@@ -338,12 +346,21 @@ export default function App() {
     showToast("Đã đăng xuất khỏi tài khoản");
   };
 
+  const requestLogout = () => {
+    const pending = getOfflineQueue(userIdRef.current).length;
+    if (pending > 0) {
+      setConfirmLogoutOpen(true);
+      return;
+    }
+    performLogout();
+  };
+
   return (
     <>
       <div className="app">
         <TopBar
           user={user}
-          onLogout={handleLogout}
+          onLogout={requestLogout}
           notifications={notifications}
           unreadCount={unreadCount}
           onRefreshNotifications={fetchNotifications}
@@ -467,6 +484,17 @@ export default function App() {
           taskCount={taskCount}
         />
       )}
+
+      <ConfirmDialog
+        open={confirmLogoutOpen}
+        title="Còn ghi chép offline chưa đồng bộ"
+        message={`Bạn đang có ${offlineCount} ghi chép chưa gửi lên máy chủ. Nếu đăng xuất bây giờ, các bản nháp vẫn được giữ an toàn trên máy cho tài khoản này và sẽ tự đồng bộ khi bạn đăng nhập lại.`}
+        confirmLabel="Vẫn đăng xuất (giữ nháp)"
+        cancelLabel="Ở lại để đồng bộ"
+        danger={false}
+        onConfirm={performLogout}
+        onCancel={() => setConfirmLogoutOpen(false)}
+      />
 
       <div
         className={`toast ${toastMsg ? "show" : ""}`}
