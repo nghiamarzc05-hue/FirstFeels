@@ -94,6 +94,9 @@ export const createRateLimiter = ({
   keyGenerator = (req) => getClientIp(req),
   skipSuccessfulRequests = false,
   resetOnSuccess = false,
+  mode = "block",
+  delayStepMs = 250,
+  maxDelayMs = 1500,
 } = {}) => {
   const hits = new Map();
 
@@ -143,12 +146,21 @@ export const createRateLimiter = ({
       if (skipSuccessfulRequests) {
         const current = await checkCurrent(key, now);
         if (current && current.count >= max) {
-          const retryAfterSec = Math.max(
-            1,
-            Math.ceil((current.resetAt - now) / 1000)
-          );
-          res.set("Retry-After", String(retryAfterSec));
-          return res.status(429).json({ message });
+          if (mode === "delay") {
+            const delayMs = Math.min(
+              maxDelayMs,
+              (current.count - max + 1) * delayStepMs
+            );
+            res.set("X-RateLimit-Throttled", String(delayMs));
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+          } else {
+            const retryAfterSec = Math.max(
+              1,
+              Math.ceil((current.resetAt - now) / 1000)
+            );
+            res.set("Retry-After", String(retryAfterSec));
+            return res.status(429).json({ message });
+          }
         }
 
         res.once("finish", () => {
@@ -185,16 +197,32 @@ export const loginLimiter = createRateLimiter({
 });
 
 export const loginAccountLimiter = createRateLimiter({
-  prefix: "auth:login:acct",
+  prefix: "auth:login:ip_acct",
   windowMs: 15 * 60 * 1000,
   max: 10,
   skipSuccessfulRequests: true,
   resetOnSuccess: true,
+  mode: "block",
+  keyGenerator: (req) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    return email ? `${getClientIp(req)}:${email}` : null;
+  },
+  message: "Bạn thử đăng nhập vào tài khoản này quá nhiều lần từ thiết bị hiện tại. Vui lòng thử lại sau ít phút.",
+});
+
+export const loginDistributedThrottle = createRateLimiter({
+  prefix: "auth:login:acct_delay",
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  resetOnSuccess: true,
+  mode: "delay",
+  delayStepMs: 250,
+  maxDelayMs: 1500,
   keyGenerator: (req) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     return email || null;
   },
-  message: "Tài khoản này thử đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút.",
 });
 
 export const registerLimiter = createRateLimiter({

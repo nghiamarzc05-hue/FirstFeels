@@ -14,14 +14,25 @@ import { requireAuth } from "../middleware/auth.js";
 import {
   loginLimiter,
   loginAccountLimiter,
+  loginDistributedThrottle,
   registerLimiter,
   googleAuthLimiter,
 } from "../middleware/rateLimit.js";
 
 const router = express.Router();
 
-router.post("/register", registerLimiter, register);
-router.post("/login", loginLimiter, loginAccountLimiter, login);
+router.post(
+  "/register",
+  registerLimiter,
+  register
+);
+router.post(
+  "/login",
+  loginLimiter,
+  loginAccountLimiter,
+  loginDistributedThrottle,
+  login
+);
 router.post("/google", googleAuthLimiter, googleLogin);
 router.get("/config", getAuthConfig);
 router.get("/me", requireAuth, getMe);
