@@ -27,12 +27,19 @@ const clampPercent = (val, fallback = 50) => {
 };
 
 const MAX_CARD_PHOTOS = 4;
+const SAFE_DATA_IMAGE_RE =
+  /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_HTTPS_URL_RE = /^https:\/\/\S{1,2040}$/i;
 
 const sanitizeCardPhotos = (rawPhotos) => {
   if (!Array.isArray(rawPhotos)) return [];
   return rawPhotos
     .map((p) => (typeof p === "string" ? p.trim() : ""))
-    .filter((p) => p.startsWith("data:image/") || /^https?:\/\//i.test(p))
+    .filter(
+      (p) =>
+        (SAFE_DATA_IMAGE_RE.test(p) && p.length <= 2_500_000) ||
+        (SAFE_HTTPS_URL_RE.test(p) && p.length <= 2048)
+    )
     .slice(0, MAX_CARD_PHOTOS);
 };
 
@@ -336,9 +343,25 @@ export const createFeelingCard = async (req, res) => {
     const actualFeeling = String(req.body?.actualFeeling || "").trim();
     const strangeLevel = clampPercent(req.body?.strangeLevel, 80);
     const reqVisibility = req.body?.visibility;
+    if (
+      reqVisibility !== undefined &&
+      reqVisibility !== "private" &&
+      reqVisibility !== "circle" &&
+      reqVisibility !== "public"
+    ) {
+      return res.status(400).json({ message: "Chế độ hiển thị không hợp lệ." });
+    }
+    if (
+      req.body?.shared !== undefined &&
+      typeof req.body.shared !== "boolean"
+    ) {
+      return res
+        .status(400)
+        .json({ message: "Trường shared phải là kiểu boolean (true/false)." });
+    }
     const shared =
       reqVisibility === "public" ||
-      (reqVisibility === undefined && Boolean(req.body?.shared));
+      (reqVisibility === undefined && req.body?.shared === true);
     const visibility =
       reqVisibility === "circle"
         ? "circle"
@@ -366,10 +389,21 @@ export const createFeelingCard = async (req, res) => {
         .status(400)
         .json({ message: "Vui lòng điền “Việc gì lần đầu?”." });
     }
+    if (title.length > 200) {
+      return res.status(400).json({ message: "Tiêu đề tối đa 200 ký tự." });
+    }
     if (!imagined) {
       return res
         .status(400)
         .json({ message: "Vui lòng điền “Trước đó mình tưởng nó sẽ…”." });
+    }
+    if (imagined.length > 4000 || actualFeeling.length > 4000) {
+      return res
+        .status(400)
+        .json({ message: "Nội dung cảm xúc tối đa 4000 ký tự." });
+    }
+    if (topic.length > 60) {
+      return res.status(400).json({ message: "Chủ đề tối đa 60 ký tự." });
     }
 
     const now = new Date();
@@ -502,6 +536,11 @@ export const writeAfterFeeling = async (req, res) => {
         .status(400)
         .json({ message: "Vui lòng viết cảm giác sau khi đã quen." });
     }
+    if (afterFeeling.length > 4000) {
+      return res
+        .status(400)
+        .json({ message: "Cảm giác phần Sau tối đa 4000 ký tự." });
+    }
 
     const now = new Date();
 
@@ -564,6 +603,9 @@ export const updateFeelingCard = async (req, res) => {
       if (!t) {
         return res.status(400).json({ message: "Tiêu đề không được để trống." });
       }
+      if (t.length > 200) {
+        return res.status(400).json({ message: "Tiêu đề tối đa 200 ký tự." });
+      }
       updates.title = t;
     }
     if (typeof req.body?.imagined === "string") {
@@ -573,16 +615,47 @@ export const updateFeelingCard = async (req, res) => {
           .status(400)
           .json({ message: "Phần tưởng tượng trước đó không được để trống." });
       }
+      if (im.length > 4000) {
+        return res
+          .status(400)
+          .json({ message: "Nội dung phần Trước tối đa 4000 ký tự." });
+      }
       updates.imagined = im;
     }
     if (typeof req.body?.actualFeeling === "string") {
-      updates.actualFeeling = req.body.actualFeeling.trim();
+      const af = req.body.actualFeeling.trim();
+      if (af.length > 4000) {
+        return res
+          .status(400)
+          .json({ message: "Cảm giác lúc trải qua tối đa 4000 ký tự." });
+      }
+      updates.actualFeeling = af;
     }
     if (req.body?.strangeLevel !== undefined) {
       updates.strangeLevel = clampPercent(req.body.strangeLevel, 50);
     }
     if (typeof req.body?.topic === "string") {
-      updates.topic = req.body.topic.trim();
+      const tp = req.body.topic.trim();
+      if (tp.length > 60) {
+        return res.status(400).json({ message: "Chủ đề tối đa 60 ký tự." });
+      }
+      updates.topic = tp;
+    }
+    if (
+      req.body?.shared !== undefined &&
+      typeof req.body.shared !== "boolean"
+    ) {
+      return res
+        .status(400)
+        .json({ message: "Trường shared phải là kiểu boolean (true/false)." });
+    }
+    if (
+      req.body?.visibility !== undefined &&
+      req.body.visibility !== "private" &&
+      req.body.visibility !== "circle" &&
+      req.body.visibility !== "public"
+    ) {
+      return res.status(400).json({ message: "Chế độ hiển thị không hợp lệ." });
     }
     if (typeof req.body?.shared === "boolean") {
       updates.shared = req.body.shared;

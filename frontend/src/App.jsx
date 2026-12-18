@@ -253,16 +253,33 @@ export default function App() {
     const handleOffline = () => {
       setIsOnline(false);
     };
+    const handleStorage = (e) => {
+      if (
+        !e ||
+        e.key === null ||
+        e.key === "firstfeels-offline-queue" ||
+        e.key === "firstfeels-offline-dead-letter"
+      ) {
+        setOfflineCount(getOfflineQueue(userIdRef.current).length);
+      }
+      if (e && e.key === TOKEN_KEY && !e.newValue) {
+        setOfflineCount(0);
+        setUser(null);
+        setSettingsOpen(false);
+      }
+    };
 
     window.addEventListener("firstfeels-unauthorized", handleUnauthorized);
     window.addEventListener("firstfeels-offline-changed", handleOfflineChanged);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("firstfeels-unauthorized", handleUnauthorized);
       window.removeEventListener("firstfeels-offline-changed", handleOfflineChanged);
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("storage", handleStorage);
     };
   }, [handleSyncOffline, showToast]);
 

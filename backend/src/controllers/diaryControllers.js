@@ -6,6 +6,9 @@ import { getMemoryStore, saveMemoryStore } from "../config/memoryStore.js";
 import { isDateStr } from "../lib/dates.js";
 
 const MAX_PHOTOS = 4;
+const SAFE_DATA_IMAGE_RE =
+  /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_HTTPS_URL_RE = /^https:\/\/\S{1,2040}$/i;
 
 const normalizeDateStr = (input) => {
   if (typeof input === "string" && isDateStr(input.trim())) {
@@ -23,7 +26,11 @@ const sanitizePhotos = (rawPhotos) => {
   if (!Array.isArray(rawPhotos)) return [];
   return rawPhotos
     .map((p) => (typeof p === "string" ? p.trim() : ""))
-    .filter((p) => p.startsWith("data:image/") || /^https?:\/\//i.test(p))
+    .filter(
+      (p) =>
+        (SAFE_DATA_IMAGE_RE.test(p) && p.length <= 2_500_000) ||
+        (SAFE_HTTPS_URL_RE.test(p) && p.length <= 2048)
+    )
     .slice(0, MAX_PHOTOS);
 };
 
@@ -77,6 +84,11 @@ export const upsertDiaryEntry = async (req, res) => {
       return res
         .status(400)
         .json({ message: "Vui lòng viết vài dòng nội dung nhật kí." });
+    }
+    if (title.length > 200 || mood.length > 60 || content.length > 10000) {
+      return res
+        .status(400)
+        .json({ message: "Nội dung nhật kí vượt quá giới hạn ký tự cho phép." });
     }
 
     if (isMongoConnected()) {

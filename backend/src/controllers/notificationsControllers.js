@@ -90,6 +90,12 @@ export const pushNotification = async ({
     createdAt: new Date().toISOString(),
   };
   store.notifications.unshift(item);
+  let seenForUser = 0;
+  store.notifications = store.notifications.filter((n) => {
+    if (String(n.userId) !== String(userId)) return true;
+    seenForUser += 1;
+    return seenForUser <= 100;
+  });
   saveMemoryStore();
   return item;
 };

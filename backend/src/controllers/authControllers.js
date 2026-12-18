@@ -389,11 +389,17 @@ export const updateProfileAndSettings = async (req, res) => {
         if (!trimmed) {
           return res.status(400).json({ message: "Tên hiển thị không được để trống." });
         }
+        if (trimmed.length > 80) {
+          return res.status(400).json({ message: "Tên hiển thị tối đa 80 ký tự." });
+        }
         user.displayName = trimmed;
       }
       if (newPassword) {
         if (typeof newPassword !== "string" || newPassword.length < 6) {
           return res.status(400).json({ message: "Mật khẩu mới cần ít nhất 6 ký tự." });
+        }
+        if (newPassword.length > 128) {
+          return res.status(400).json({ message: "Mật khẩu mới tối đa 128 ký tự." });
         }
         const needsCurrentCheck =
           user.hasPassword !== undefined ? Boolean(user.hasPassword) : !user.googleId;
@@ -449,11 +455,17 @@ export const updateProfileAndSettings = async (req, res) => {
       if (!trimmed) {
         return res.status(400).json({ message: "Tên hiển thị không được để trống." });
       }
+      if (trimmed.length > 80) {
+        return res.status(400).json({ message: "Tên hiển thị tối đa 80 ký tự." });
+      }
       user.displayName = trimmed;
     }
     if (newPassword) {
       if (typeof newPassword !== "string" || newPassword.length < 6) {
         return res.status(400).json({ message: "Mật khẩu mới cần ít nhất 6 ký tự." });
+      }
+      if (newPassword.length > 128) {
+        return res.status(400).json({ message: "Mật khẩu mới tối đa 128 ký tự." });
       }
       const needsCurrentCheck =
         user.hasPassword !== undefined ? Boolean(user.hasPassword) : !user.googleId;
