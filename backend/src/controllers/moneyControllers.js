@@ -147,10 +147,15 @@ export const createTransaction = async (req, res) => {
         .status(400)
         .json({ message: "Vui lòng nhập nội dung giao dịch." });
     }
-    if (!Number.isFinite(amount) || amount <= 0) {
+    if (note.length > 300 || category.length > 80) {
       return res
         .status(400)
-        .json({ message: "Số tiền (¥) phải là số nguyên dương." });
+        .json({ message: "Nội dung hoặc danh mục giao dịch quá dài." });
+    }
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000_000) {
+      return res
+        .status(400)
+        .json({ message: "Số tiền (¥) phải nằm trong khoảng hợp lệ." });
     }
 
     if (isMongoConnected()) {
@@ -254,10 +259,15 @@ export const createRecurringCost = async (req, res) => {
         .status(400)
         .json({ message: "Vui lòng nhập tên khoản cố định." });
     }
-    if (!Number.isFinite(amount) || amount <= 0) {
+    if (name.length > 120 || note.length > 300 || category.length > 80) {
       return res
         .status(400)
-        .json({ message: "Số tiền (¥) phải lớn hơn 0." });
+        .json({ message: "Tên hoặc ghi chú khoản cố định quá dài." });
+    }
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000_000) {
+      return res
+        .status(400)
+        .json({ message: "Số tiền (¥) phải nằm trong khoảng hợp lệ." });
     }
 
     if (isMongoConnected()) {

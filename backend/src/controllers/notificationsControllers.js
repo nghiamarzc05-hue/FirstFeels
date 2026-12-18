@@ -16,13 +16,31 @@ export const pushNotification = async ({
 }) => {
   if (!userId || (actorId && String(userId) === String(actorId))) return null;
 
+  const dedupe = type === "circle_invite" || type === "like";
+  const cid = String(cardId);
+  const aid = String(actorId);
+
   if (isMongoConnected()) {
     try {
+      if (dedupe && aid) {
+        return await Notification.findOneAndUpdate(
+          { userId, type, cardId: cid, actorId: aid },
+          {
+            $set: {
+              actorName,
+              cardTitle,
+              message,
+              read: false,
+            },
+          },
+          { upsert: true, new: true }
+        );
+      }
       return await Notification.create({
         userId,
         type,
-        cardId: String(cardId),
-        actorId: String(actorId),
+        cardId: cid,
+        actorId: aid,
         actorName,
         cardTitle,
         message,
@@ -36,12 +54,35 @@ export const pushNotification = async ({
 
   const store = getMemoryStore();
   if (!Array.isArray(store.notifications)) store.notifications = [];
+  if (dedupe && aid) {
+    const existingIdx = store.notifications.findIndex(
+      (n) =>
+        String(n.userId) === String(userId) &&
+        n.type === type &&
+        String(n.cardId) === cid &&
+        String(n.actorId) === aid
+    );
+    if (existingIdx !== -1) {
+      const [existing] = store.notifications.splice(existingIdx, 1);
+      const refreshed = {
+        ...existing,
+        actorName,
+        cardTitle,
+        message,
+        read: false,
+        createdAt: new Date().toISOString(),
+      };
+      store.notifications.unshift(refreshed);
+      saveMemoryStore();
+      return refreshed;
+    }
+  }
   const item = {
     _id: crypto.randomUUID(),
     userId: String(userId),
     type,
-    cardId: String(cardId),
-    actorId: String(actorId),
+    cardId: cid,
+    actorId: aid,
     actorName,
     cardTitle,
     message,
@@ -49,6 +90,12 @@ export const pushNotification = async ({
     createdAt: new Date().toISOString(),
   };
   store.notifications.unshift(item);
+  let seenForUser = 0;
+  store.notifications = store.notifications.filter((n) => {
+    if (String(n.userId) !== String(userId)) return true;
+    seenForUser += 1;
+    return seenForUser <= 100;
+  });
   saveMemoryStore();
   return item;
 };

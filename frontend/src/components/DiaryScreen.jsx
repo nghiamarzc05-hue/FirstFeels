@@ -171,12 +171,22 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
     };
 
     if (!navigator.onLine) {
-      enqueueOfflineItem({ kind: "diary", payload });
+      const qRes = enqueueOfflineItem({ kind: "diary", payload });
+      if (!qRes.ok) {
+        showToast(
+          "Bộ nhớ trình duyệt đã đầy — chưa lưu được nháp nhật kí, nội dung vẫn giữ trên form."
+        );
+        return;
+      }
       setTitle("");
       setMood("");
       setContent("");
       setPhotos([]);
-      showToast("Đang offline — đã lưu tạm nhật kí, sẽ tự đồng bộ khi có mạng");
+      showToast(
+        qRes.photosStripped
+          ? "Đang offline — đã lưu tạm phần chữ nhật kí (bỏ ảnh để đủ dung lượng)"
+          : "Đang offline — đã lưu tạm nhật kí, sẽ tự đồng bộ khi có mạng"
+      );
       return;
     }
 
@@ -210,12 +220,22 @@ export function DiaryScreen({ showToast, lang = "vi" }) {
       fetchDiary();
     } catch (err) {
       if (!err.response) {
-        enqueueOfflineItem({ kind: "diary", payload });
-        setTitle("");
-        setMood("");
-        setContent("");
-        setPhotos([]);
-        showToast("Mất kết nối — đã lưu tạm nhật kí offline");
+        const qRes = enqueueOfflineItem({ kind: "diary", payload });
+        if (!qRes.ok) {
+          showToast(
+            "Mất kết nối và bộ nhớ trình duyệt đã đầy — chưa lưu được nháp, nội dung vẫn giữ trên form."
+          );
+        } else {
+          setTitle("");
+          setMood("");
+          setContent("");
+          setPhotos([]);
+          showToast(
+            qRes.photosStripped
+              ? "Mất kết nối — đã lưu tạm phần chữ nhật kí (bỏ ảnh để đủ dung lượng)"
+              : "Mất kết nối — đã lưu tạm nhật kí offline"
+          );
+        }
       } else {
         showToast(err.response?.data?.message || "Không lưu được bài nhật kí");
       }

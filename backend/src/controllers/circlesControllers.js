@@ -121,6 +121,11 @@ export const createCircle = async (req, res) => {
         .status(400)
         .json({ message: "Vui lòng nhập tên vòng tròn (ví dụ: Bạn thân)." });
     }
+    if (name.length > 80) {
+      return res
+        .status(400)
+        .json({ message: "Tên vòng tròn tối đa 80 ký tự." });
+    }
 
     const rawEmails = Array.isArray(req.body?.memberEmails)
       ? req.body.memberEmails
@@ -167,6 +172,12 @@ export const createCircle = async (req, res) => {
     let createdName = name;
 
     if (isMongoConnected()) {
+      const existingCount = await Circle.countDocuments({ ownerId: req.userId });
+      if (existingCount >= 20) {
+        return res
+          .status(400)
+          .json({ message: "Bạn chỉ có thể tạo tối đa 20 vòng tròn riêng tư." });
+      }
       const created = await Circle.create({
         ownerId: req.userId,
         name,
@@ -178,6 +189,14 @@ export const createCircle = async (req, res) => {
     } else {
       const store = getMemoryStore();
       if (!Array.isArray(store.circles)) store.circles = [];
+      const existingCount = store.circles.filter(
+        (c) => String(c.ownerId) === String(req.userId)
+      ).length;
+      if (existingCount >= 20) {
+        return res
+          .status(400)
+          .json({ message: "Bạn chỉ có thể tạo tối đa 20 vòng tròn riêng tư." });
+      }
       const newCircle = {
         _id: crypto.randomUUID(),
         ownerId: String(req.userId),
@@ -227,10 +246,10 @@ export const addMemberToCircle = async (req, res) => {
   try {
     const { id } = req.params;
     const email = String(req.body?.email || "").trim().toLowerCase();
-    if (!email) {
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res
         .status(400)
-        .json({ message: "Vui lòng nhập email người bạn muốn mời." });
+        .json({ message: "Vui lòng nhập email hợp lệ của người bạn muốn mời." });
     }
 
     let circle = null;

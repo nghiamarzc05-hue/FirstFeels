@@ -258,28 +258,52 @@ export function ShareScreen({ showToast, lang = "vi" }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("newest");
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
-  const fetchShared = useCallback(async () => {
-    try {
-      const params = {
-        ...(topicFilter && topicFilter !== "Tất cả" ? { topic: topicFilter } : {}),
-        ...(searchQuery.trim() ? { q: searchQuery.trim() } : {}),
-        sort: sortBy,
-        scope,
-      };
-      const res = await api.get("/share", { params });
-      setCards(res.data.cards || []);
-    } catch (err) {
-      showToast(
-        err.response?.data?.message || "Không tải được Thư viện chia sẻ"
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [topicFilter, searchQuery, sortBy, scope, showToast]);
+  const fetchShared = useCallback(
+    async (targetPage = 1, append = false) => {
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+      }
+      try {
+        const params = {
+          ...(topicFilter && topicFilter !== "Tất cả" ? { topic: topicFilter } : {}),
+          ...(searchQuery.trim() ? { q: searchQuery.trim() } : {}),
+          sort: sortBy,
+          scope,
+          page: targetPage,
+          limit: 20,
+        };
+        const res = await api.get("/share", { params });
+        const incoming = res.data.cards || [];
+        if (append) {
+          setCards((prev) => {
+            const seen = new Set(prev.map((c) => c._id));
+            return [...prev, ...incoming.filter((c) => !seen.has(c._id))];
+          });
+        } else {
+          setCards(incoming);
+        }
+        setPage(targetPage);
+        setHasMore(Boolean(res.data?.pagination?.hasMore));
+      } catch (err) {
+        showToast(
+          err.response?.data?.message || "Không tải được Thư viện chia sẻ"
+        );
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [topicFilter, searchQuery, sortBy, scope, showToast]
+  );
 
   useEffect(() => {
-    fetchShared();
+    fetchShared(1, false);
   }, [fetchShared]);
 
   const handleToggleLike = async (cardId) => {
@@ -473,6 +497,19 @@ export function ShareScreen({ showToast, lang = "vi" }) {
           ))
         )}
       </div>
+
+      {hasMore && !loading && (
+        <div style={{ display: "flex", justifyContent: "center", marginTop: 14 }}>
+          <button
+            type="button"
+            className="btn-subtle"
+            disabled={loadingMore}
+            onClick={() => fetchShared(page + 1, true)}
+          >
+            {loadingMore ? "Đang tải thêm…" : "Tải thêm thẻ chia sẻ"}
+          </button>
+        </div>
+      )}
 
       <p className="lib-note">
         Mọi thẻ ở đây đều do chủ nhân tự bật chia sẻ. Phần còn lại — nhật kí,

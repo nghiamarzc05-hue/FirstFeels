@@ -80,9 +80,21 @@ const feelingCardSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    clientRequestId: {
+      type: String,
+      default: "",
+    },
   },
   {
     timestamps: true,
+  }
+);
+
+feelingCardSchema.index(
+  { userId: 1, clientRequestId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { clientRequestId: { $type: "string", $gt: "" } },
   }
 );
 

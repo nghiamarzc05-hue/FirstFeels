@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import User from "../models/User.js";
+import { isJtiRevoked } from "../models/RevokedToken.js";
 import { isMongoConnected } from "../config/db.js";
 import { getMemoryStore } from "../config/memoryStore.js";
 
@@ -64,6 +65,13 @@ export const requireAuth = async (req, res, next) => {
         .json({ message: "Phiên đăng nhập đã hết hiệu lực, vui lòng đăng nhập lại." });
     }
 
+    if (payload.jti && (await isJtiRevoked(String(payload.jti)))) {
+      return res
+        .status(401)
+        .json({ message: "Phiên đăng nhập đã đăng xuất, vui lòng đăng nhập lại." });
+    }
+
+    req.tokenPayload = payload;
     return next();
   } catch {
     return res

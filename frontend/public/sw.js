@@ -1,4 +1,5 @@
-const CACHE_NAME = "firstfeels-shell-v6";
+const CACHE_NAME = "firstfeels-shell-v7";
+const PRECACHE_ASSETS = [];
 const SHELL_URLS = [
   "/",
   "/index.html",
@@ -9,6 +10,12 @@ const SHELL_URLS = [
   "/icon-maskable-512.png",
   "/apple-touch-icon.png",
 ];
+
+const extractBundleAssetsFromHtml = (html) => {
+  if (typeof html !== "string" || !html) return [];
+  const matches = html.match(/\/assets\/[A-Za-z0-9._-]+\.(?:js|css)/g);
+  return matches ? Array.from(new Set(matches)) : [];
+};
 
 const offlineFallbackHtml = () =>
   new Response(
@@ -29,24 +36,57 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) =>
-        Promise.allSettled(
-          SHELL_URLS.map((url) =>
-            fetch(url, { cache: "reload" })
-              .then((res) => {
-                if (!res || !res.ok || res.status !== 200) return null;
-                return cache.put(url, res);
-              })
-              .catch((err) => {
+      .then(async (cache) => {
+        const baseUrls = Array.from(new Set([...SHELL_URLS, ...PRECACHE_ASSETS]));
+        const discoveredBundles = new Set();
+
+        await Promise.allSettled(
+          baseUrls.map(async (url) => {
+            try {
+              const res = await fetch(url, { cache: "reload" });
+              if (!res || !res.ok || res.status !== 200) return;
+              if (url === "/index.html" || url === "/") {
+                try {
+                  const html = await res.clone().text();
+                  for (const assetUrl of extractBundleAssetsFromHtml(html)) {
+                    if (!baseUrls.includes(assetUrl)) {
+                      discoveredBundles.add(assetUrl);
+                    }
+                  }
+                } catch {
+                  // Bỏ qua lỗi đọc HTML
+                }
+              }
+              await cache.put(url, res);
+            } catch (err) {
+              console.warn(
+                "[FirstFeels SW] Không cache được tài nguyên shell:",
+                url,
+                err?.message || err
+              );
+            }
+          })
+        );
+
+        if (discoveredBundles.size > 0) {
+          await Promise.allSettled(
+            Array.from(discoveredBundles).map(async (assetUrl) => {
+              try {
+                const res = await fetch(assetUrl, { cache: "reload" });
+                if (res && res.ok && res.status === 200) {
+                  await cache.put(assetUrl, res);
+                }
+              } catch (err) {
                 console.warn(
-                  "[FirstFeels SW] Không cache được tài nguyên shell:",
-                  url,
+                  "[FirstFeels SW] Không cache được bundle:",
+                  assetUrl,
                   err?.message || err
                 );
-              })
-          )
-        )
-      )
+              }
+            })
+          );
+        }
+      })
       .catch((err) => {
         console.warn(
           "[FirstFeels SW] Không mở được cache khi cài đặt:",

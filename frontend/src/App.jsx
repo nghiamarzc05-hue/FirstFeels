@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api, { TOKEN_KEY, USER_KEY } from "@/lib/axios";
-import { getOfflineQueue, syncOfflineQueue, clearOfflineQueue } from "@/lib/offlineQueue";
+import { getOfflineQueue, syncOfflineQueue } from "@/lib/offlineQueue";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AuthScreen } from "@/components/AuthScreen";
 import { FeelingsScreen } from "@/components/FeelingsScreen";
 import { MoneyScreen } from "@/components/MoneyScreen";
@@ -48,6 +49,7 @@ export default function App() {
   });
   const [manageTab, setManageTab] = useState("health");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
   const toastTimerRef = useRef(null);
   const notifiedDueRef = useRef(false);
@@ -210,18 +212,24 @@ export default function App() {
     }
   }, []);
 
-  const handleSyncOffline = useCallback(async (explicitUserId) => {
+  const handleSyncOffline = useCallback(async (explicitUserId, { force = false } = {}) => {
     if (!localStorage.getItem(TOKEN_KEY) || syncingOfflineRef.current) return;
     syncingOfflineRef.current = true;
     try {
       const targetUserId =
         typeof explicitUserId === "string" ? explicitUserId : userIdRef.current;
-      const result = await syncOfflineQueue(api, targetUserId);
+      const result = await syncOfflineQueue(api, targetUserId, { force });
       setOfflineCount(result.remaining);
       if (result.synced > 0) {
         showToast(`Đã đồng bộ ${result.synced} ghi chép offline lên máy chủ`);
         fetchNotifications();
         window.dispatchEvent(new Event("firstfeels-offline-synced"));
+      } else if (result.deadLettered > 0) {
+        const firstReason =
+          result.deadLetterItems?.[0]?.reason || "dữ liệu không hợp lệ";
+        showToast(
+          `Có ${result.deadLettered} ghi chép offline lỗi (${firstReason}) — đã chuyển sang mục lưu lỗi thay vì xoá.`
+        );
       }
     } catch (err) {
       console.error("[ui] Đồng bộ offline thất bại:", err?.message || err);
@@ -245,16 +253,33 @@ export default function App() {
     const handleOffline = () => {
       setIsOnline(false);
     };
+    const handleStorage = (e) => {
+      if (
+        !e ||
+        e.key === null ||
+        e.key === "firstfeels-offline-queue" ||
+        e.key === "firstfeels-offline-dead-letter"
+      ) {
+        setOfflineCount(getOfflineQueue(userIdRef.current).length);
+      }
+      if (e && e.key === TOKEN_KEY && !e.newValue) {
+        setOfflineCount(0);
+        setUser(null);
+        setSettingsOpen(false);
+      }
+    };
 
     window.addEventListener("firstfeels-unauthorized", handleUnauthorized);
     window.addEventListener("firstfeels-offline-changed", handleOfflineChanged);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("firstfeels-unauthorized", handleUnauthorized);
       window.removeEventListener("firstfeels-offline-changed", handleOfflineChanged);
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("storage", handleStorage);
     };
   }, [handleSyncOffline, showToast]);
 
@@ -301,9 +326,13 @@ export default function App() {
     }
   }, [activeTab, user, fetchNotifications, refreshTaskCount]);
 
-  const handleLogout = () => {
+  const performLogout = ({
+    skipLogoutRequest = false,
+    toastMessage = "Đã đăng xuất khỏi tài khoản",
+  } = {}) => {
+    setConfirmLogoutOpen(false);
     const activeToken = localStorage.getItem(TOKEN_KEY);
-    if (activeToken) {
+    if (activeToken && !skipLogoutRequest) {
       api
         .post(
           "/auth/logout",
@@ -312,7 +341,6 @@ export default function App() {
         )
         .catch(() => {});
     }
-    clearOfflineQueue(userIdRef.current);
     setOfflineCount(0);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
@@ -335,7 +363,16 @@ export default function App() {
         }`
       );
     }
-    showToast("Đã đăng xuất khỏi tài khoản");
+    showToast(toastMessage);
+  };
+
+  const requestLogout = () => {
+    const pending = getOfflineQueue(userIdRef.current).length;
+    if (pending > 0) {
+      setConfirmLogoutOpen(true);
+      return;
+    }
+    performLogout();
   };
 
   return (
@@ -343,13 +380,13 @@ export default function App() {
       <div className="app">
         <TopBar
           user={user}
-          onLogout={handleLogout}
+          onLogout={requestLogout}
           notifications={notifications}
           unreadCount={unreadCount}
           onRefreshNotifications={fetchNotifications}
           offlineCount={offlineCount}
           isOnline={isOnline}
-          onSyncOffline={handleSyncOffline}
+          onSyncOffline={() => handleSyncOffline(undefined, { force: true })}
           lang={lang}
           onChangeLang={handleChangeLang}
           onOpenSettings={() => setSettingsOpen((v) => !v)}
@@ -368,6 +405,12 @@ export default function App() {
             onChangeTheme={handleChangeTheme}
             onChangeCurrency={handleChangeCurrency}
             onUserUpdated={(updatedUser) => setUser(updatedUser)}
+            onLogoutAll={() =>
+              performLogout({
+                skipLogoutRequest: true,
+                toastMessage: "Đã đăng xuất khỏi mọi thiết bị",
+              })
+            }
             onClose={() => setSettingsOpen(false)}
             showToast={showToast}
           />
@@ -467,6 +510,17 @@ export default function App() {
           taskCount={taskCount}
         />
       )}
+
+      <ConfirmDialog
+        open={confirmLogoutOpen}
+        title="Còn ghi chép offline chưa đồng bộ"
+        message={`Bạn đang có ${offlineCount} ghi chép chưa gửi lên máy chủ. Nếu đăng xuất bây giờ, các bản nháp vẫn được giữ an toàn trên máy cho tài khoản này và sẽ tự đồng bộ khi bạn đăng nhập lại.`}
+        confirmLabel="Vẫn đăng xuất (giữ nháp)"
+        cancelLabel="Ở lại để đồng bộ"
+        danger={false}
+        onConfirm={performLogout}
+        onCancel={() => setConfirmLogoutOpen(false)}
+      />
 
       <div
         className={`toast ${toastMsg ? "show" : ""}`}

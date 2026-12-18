@@ -21,7 +21,7 @@ const buildUserMap = async (userIds) => {
     );
     if (validObjIds.length > 0) {
       const users = await User.find({ _id: { $in: validObjIds } })
-        .select("displayName email")
+        .select("displayName")
         .lean();
       users.forEach((u) => {
         map.set(String(u._id), u.displayName || "Người dùng");
@@ -88,9 +88,33 @@ const canUserAccessCardInLibrary = async (card, userId) => {
 export const getSharedCards = async (req, res) => {
   try {
     const topicFilter = String(req.query.topic || "").trim();
-    const keyword = String(req.query.q || "").trim().toLowerCase();
+    const keyword = String(req.query.q || "").trim().slice(0, 100).toLowerCase();
     const sortBy = String(req.query.sort || "newest").trim();
-    const scope = String(req.query.scope || "all").trim(); // all | following | circle
+    const scope = String(req.query.scope || "all").trim(); // all | following | circle | bookmarked
+
+    if (!["all", "following", "circle", "bookmarked"].includes(scope)) {
+      return res.status(400).json({ message: "Phạm vi lọc thư viện không hợp lệ." });
+    }
+    if (!["newest", "top", "likes"].includes(sortBy)) {
+      return res.status(400).json({ message: "Kiểu sắp xếp thư viện không hợp lệ." });
+    }
+
+    let page = 1;
+    let limit = 20;
+    if (req.query.page !== undefined) {
+      const p = Number(req.query.page);
+      if (!Number.isInteger(p) || p < 1) {
+        return res.status(400).json({ message: "Tham số page phải là số nguyên >= 1." });
+      }
+      page = p;
+    }
+    if (req.query.limit !== undefined) {
+      const l = Number(req.query.limit);
+      if (!Number.isInteger(l) || l < 1) {
+        return res.status(400).json({ message: "Tham số limit phải là số nguyên >= 1." });
+      }
+      limit = Math.min(50, l);
+    }
 
     const [accessibleCircleIds, followingIds] = await Promise.all([
       getAccessibleCircleIds(req.userId),
@@ -125,13 +149,6 @@ export const getSharedCards = async (req, res) => {
       sharedCards = await FeelingCard.find(query)
         .sort({ sharedAt: -1, createdAt: -1 })
         .lean();
-
-      const cardIds = sharedCards.map((c) => c._id);
-      if (cardIds.length > 0) {
-        replies = await CardReply.find({ cardId: { $in: cardIds } })
-          .sort({ createdAt: 1 })
-          .lean();
-      }
     } else {
       const store = getMemoryStore();
       sharedCards = store.feelingCards
@@ -153,11 +170,6 @@ export const getSharedCards = async (req, res) => {
             new Date(b.sharedAt || b.createdAt) -
             new Date(a.sharedAt || a.createdAt)
         );
-
-      const cardIdSet = new Set(sharedCards.map((c) => String(c._id)));
-      replies = store.cardReplies
-        .filter((r) => cardIdSet.has(String(r.cardId)))
-        .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
     }
 
     if (scope === "following") {
@@ -191,8 +203,29 @@ export const getSharedCards = async (req, res) => {
       });
     }
 
+    const total = sharedCards.length;
+    const start = (page - 1) * limit;
+    const pageCards = sharedCards.slice(start, start + limit);
+    const hasMore = start + pageCards.length < total;
+
+    if (pageCards.length > 0) {
+      if (isMongoConnected()) {
+        replies = await CardReply.find({
+          cardId: { $in: pageCards.map((c) => c._id) },
+        })
+          .sort({ createdAt: 1 })
+          .lean();
+      } else {
+        const store = getMemoryStore();
+        const pageIdSet = new Set(pageCards.map((c) => String(c._id)));
+        replies = store.cardReplies
+          .filter((r) => pageIdSet.has(String(r.cardId)))
+          .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+      }
+    }
+
     const allUserIds = [
-      ...sharedCards.map((c) => String(c.userId)),
+      ...pageCards.map((c) => String(c.userId)),
       ...replies.map((r) => String(r.userId)),
     ];
     const userMap = await buildUserMap(allUserIds);
@@ -212,7 +245,7 @@ export const getSharedCards = async (req, res) => {
       });
     }
 
-    const result = sharedCards.map((c) => {
+    const result = pageCards.map((c) => {
       const likes = Array.isArray(c.likes) ? c.likes.map(String) : [];
       const cid = String(c._id);
       return {
@@ -243,7 +276,10 @@ export const getSharedCards = async (req, res) => {
       };
     });
 
-    return res.status(200).json({ cards: result });
+    return res.status(200).json({
+      cards: result,
+      pagination: { page, limit, total, hasMore },
+    });
   } catch (error) {
     console.error("Lỗi getSharedCards:", error);
     return res
@@ -525,6 +561,11 @@ export const toggleBookmarkSharedCard = async (req, res) => {
 
       const current = (user.bookmarkedCardIds || []).map(String);
       const exists = current.includes(cid);
+      if (!exists && current.length >= 500) {
+        return res
+          .status(400)
+          .json({ message: "Bạn chỉ có thể lưu tối đa 500 thẻ để đọc lại." });
+      }
       user.bookmarkedCardIds = exists
         ? current.filter((x) => x !== cid)
         : [...current, cid];
@@ -543,6 +584,11 @@ export const toggleBookmarkSharedCard = async (req, res) => {
 
     const current = (user.bookmarkedCardIds || []).map(String);
     const exists = current.includes(cid);
+    if (!exists && current.length >= 500) {
+      return res
+        .status(400)
+        .json({ message: "Bạn chỉ có thể lưu tối đa 500 thẻ để đọc lại." });
+    }
     user.bookmarkedCardIds = exists
       ? current.filter((x) => x !== cid)
       : [...current, cid];

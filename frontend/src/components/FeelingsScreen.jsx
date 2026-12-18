@@ -1121,6 +1121,10 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
       showToast("Điền “việc gì lần đầu” và “trước đó mình tưởng…” trước nha");
       return;
     }
+    if (visibility === "circle" && selectedCircleIds.length === 0) {
+      showToast("Vui lòng chọn ít nhất một vòng tròn riêng tư trước khi lưu");
+      return;
+    }
 
     const payload = {
       title: title.trim(),
@@ -1150,9 +1154,21 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
     };
 
     if (!navigator.onLine) {
-      enqueueOfflineItem({ kind: "feeling", payload });
+      const qRes = enqueueOfflineItem({ kind: "feeling", payload });
+      if (!qRes.ok) {
+        showToast(
+          "Bộ nhớ trình duyệt đã đầy — chưa lưu được nháp offline, nội dung vẫn được giữ trên form."
+        );
+        return;
+      }
       resetForm();
-      showToast("Đang offline — đã lưu tạm thẻ vào máy, sẽ tự đồng bộ khi có mạng");
+      showToast(
+        qRes.photosStripped
+          ? "Đang offline — đã lưu tạm phần chữ vào máy (bỏ ảnh để đủ dung lượng)"
+          : qRes.trimmedOldest
+          ? "Đang offline — đã lưu tạm thẻ (tự bỏ bớt nháp cũ nhất để đủ dung lượng)"
+          : "Đang offline — đã lưu tạm thẻ vào máy, sẽ tự đồng bộ khi có mạng"
+      );
       return;
     }
 
@@ -1171,9 +1187,19 @@ export function FeelingsScreen({ user, onUserUpdated, showToast, lang = "vi" }) 
       fetchFeelings();
     } catch (err) {
       if (!err.response) {
-        enqueueOfflineItem({ kind: "feeling", payload });
-        resetForm();
-        showToast("Mất kết nối — đã lưu tạm thẻ offline, sẽ đồng bộ sau");
+        const qRes = enqueueOfflineItem({ kind: "feeling", payload });
+        if (!qRes.ok) {
+          showToast(
+            "Mất kết nối và bộ nhớ trình duyệt đã đầy — chưa lưu được nháp, nội dung vẫn giữ trên form."
+          );
+        } else {
+          resetForm();
+          showToast(
+            qRes.photosStripped
+              ? "Mất kết nối — đã lưu tạm phần chữ offline (bỏ ảnh để đủ dung lượng)"
+              : "Mất kết nối — đã lưu tạm thẻ offline, sẽ đồng bộ sau"
+          );
+        }
       } else {
         showToast(err.response?.data?.message || "Không lưu được thẻ lần đầu");
       }
