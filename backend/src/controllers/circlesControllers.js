@@ -167,6 +167,12 @@ export const createCircle = async (req, res) => {
     let createdName = name;
 
     if (isMongoConnected()) {
+      const existingCount = await Circle.countDocuments({ ownerId: req.userId });
+      if (existingCount >= 20) {
+        return res
+          .status(400)
+          .json({ message: "Bạn chỉ có thể tạo tối đa 20 vòng tròn riêng tư." });
+      }
       const created = await Circle.create({
         ownerId: req.userId,
         name,
@@ -178,6 +184,14 @@ export const createCircle = async (req, res) => {
     } else {
       const store = getMemoryStore();
       if (!Array.isArray(store.circles)) store.circles = [];
+      const existingCount = store.circles.filter(
+        (c) => String(c.ownerId) === String(req.userId)
+      ).length;
+      if (existingCount >= 20) {
+        return res
+          .status(400)
+          .json({ message: "Bạn chỉ có thể tạo tối đa 20 vòng tròn riêng tư." });
+      }
       const newCircle = {
         _id: crypto.randomUUID(),
         ownerId: String(req.userId),

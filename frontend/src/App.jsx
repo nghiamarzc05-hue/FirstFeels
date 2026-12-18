@@ -212,13 +212,13 @@ export default function App() {
     }
   }, []);
 
-  const handleSyncOffline = useCallback(async (explicitUserId) => {
+  const handleSyncOffline = useCallback(async (explicitUserId, { force = false } = {}) => {
     if (!localStorage.getItem(TOKEN_KEY) || syncingOfflineRef.current) return;
     syncingOfflineRef.current = true;
     try {
       const targetUserId =
         typeof explicitUserId === "string" ? explicitUserId : userIdRef.current;
-      const result = await syncOfflineQueue(api, targetUserId);
+      const result = await syncOfflineQueue(api, targetUserId, { force });
       setOfflineCount(result.remaining);
       if (result.synced > 0) {
         showToast(`Đã đồng bộ ${result.synced} ghi chép offline lên máy chủ`);
@@ -366,7 +366,7 @@ export default function App() {
           onRefreshNotifications={fetchNotifications}
           offlineCount={offlineCount}
           isOnline={isOnline}
-          onSyncOffline={handleSyncOffline}
+          onSyncOffline={() => handleSyncOffline(undefined, { force: true })}
           lang={lang}
           onChangeLang={handleChangeLang}
           onOpenSettings={() => setSettingsOpen((v) => !v)}

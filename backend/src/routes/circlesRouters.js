@@ -1,5 +1,6 @@
 import express from "express";
 import { requireAuth } from "../middleware/auth.js";
+import { circleWriteLimiter } from "../middleware/rateLimit.js";
 import {
   getMyCircles,
   createCircle,
@@ -16,12 +17,12 @@ const router = express.Router();
 router.use(requireAuth);
 
 router.get("/", getMyCircles);
-router.post("/", createCircle);
-router.post("/:id/members", addMemberToCircle);
-router.post("/:id/accept", acceptCircleInvite);
-router.post("/:id/decline", declineCircleInvite);
-router.post("/:id/leave", leaveCircle);
-router.delete("/:id/members/:memberId", removeMemberFromCircle);
-router.delete("/:id", deleteCircle);
+router.post("/", circleWriteLimiter, createCircle);
+router.post("/:id/members", circleWriteLimiter, addMemberToCircle);
+router.post("/:id/accept", circleWriteLimiter, acceptCircleInvite);
+router.post("/:id/decline", circleWriteLimiter, declineCircleInvite);
+router.post("/:id/leave", circleWriteLimiter, leaveCircle);
+router.delete("/:id/members/:memberId", circleWriteLimiter, removeMemberFromCircle);
+router.delete("/:id", circleWriteLimiter, deleteCircle);
 
 export default router;

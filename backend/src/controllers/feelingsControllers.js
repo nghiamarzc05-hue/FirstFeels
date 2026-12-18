@@ -373,26 +373,61 @@ export const createFeelingCard = async (req, res) => {
     }
 
     const now = new Date();
+    const clientRequestId = String(
+      req.headers["x-idempotency-key"] || req.body?.clientRequestId || ""
+    )
+      .trim()
+      .slice(0, 100);
 
     if (isMongoConnected()) {
-      const created = await FeelingCard.create({
-        userId: req.userId,
-        title,
-        imagined,
-        actualFeeling,
-        strangeLevel,
-        topic,
-        followUpDate,
-        afterFeeling: "",
-        afterStrangeLevel: null,
-        afterAt: null,
-        shared,
-        visibility,
-        circleIds,
-        sharedAt: visibility !== "private" ? now : null,
-        likes: [],
-        photos,
-      });
+      if (clientRequestId) {
+        const existingDup = await FeelingCard.findOne({
+          userId: req.userId,
+          clientRequestId,
+        });
+        if (existingDup) {
+          return res.status(200).json({
+            card: serializeFeelingCard(existingDup, req.userId),
+            deduplicated: true,
+          });
+        }
+      }
+      let created;
+      try {
+        created = await FeelingCard.create({
+          userId: req.userId,
+          title,
+          imagined,
+          actualFeeling,
+          strangeLevel,
+          topic,
+          followUpDate,
+          afterFeeling: "",
+          afterStrangeLevel: null,
+          afterAt: null,
+          shared,
+          visibility,
+          circleIds,
+          sharedAt: visibility !== "private" ? now : null,
+          likes: [],
+          photos,
+          clientRequestId,
+        });
+      } catch (err) {
+        if (err?.code === 11000 && clientRequestId) {
+          const existingDup = await FeelingCard.findOne({
+            userId: req.userId,
+            clientRequestId,
+          });
+          if (existingDup) {
+            return res.status(200).json({
+              card: serializeFeelingCard(existingDup, req.userId),
+              deduplicated: true,
+            });
+          }
+        }
+        throw err;
+      }
       if (shared) {
         await notifyFollowersOnNewSharedCard(req.userId, created);
       }
@@ -402,6 +437,20 @@ export const createFeelingCard = async (req, res) => {
     }
 
     const store = getMemoryStore();
+    if (clientRequestId) {
+      const existingDup = store.feelingCards.find(
+        (c) =>
+          String(c.userId) === String(req.userId) &&
+          c.clientRequestId &&
+          c.clientRequestId === clientRequestId
+      );
+      if (existingDup) {
+        return res.status(200).json({
+          card: serializeFeelingCard(existingDup, req.userId),
+          deduplicated: true,
+        });
+      }
+    }
     const newCard = {
       _id: crypto.randomUUID(),
       userId: String(req.userId),
@@ -420,6 +469,7 @@ export const createFeelingCard = async (req, res) => {
       sharedAt: visibility !== "private" ? now.toISOString() : null,
       likes: [],
       photos,
+      clientRequestId,
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
     };

@@ -1,7 +1,7 @@
 import RateLimitHit from "../models/RateLimitHit.js";
 import { isMongoConnected } from "../config/db.js";
 
-const getClientIp = (req) => {
+export const getClientIp = (req) => {
   if (process.env.VERCEL) {
     const realIp = String(req.headers["x-real-ip"] || "").trim();
     if (realIp) return realIp;
@@ -11,6 +11,12 @@ const getClientIp = (req) => {
     if (vercelFwd) return vercelFwd;
   }
   return String(req.socket?.remoteAddress || req.ip || "unknown");
+};
+
+const readMemoryStore = (hits, key, now) => {
+  const current = hits.get(key);
+  if (!current || current.resetAt <= now) return null;
+  return current;
 };
 
 const hitMemoryStore = (hits, key, now, windowMs) => {
@@ -27,6 +33,22 @@ const hitMemoryStore = (hits, key, now, windowMs) => {
   }
   current.count += 1;
   return current;
+};
+
+const readMongoStore = async (key, now) => {
+  const doc = await RateLimitHit.findOne({
+    key,
+    resetAt: { $gt: new Date(now) },
+  }).lean();
+  if (!doc) return null;
+  return {
+    count: doc.count || 0,
+    resetAt: doc.resetAt ? new Date(doc.resetAt).getTime() : now,
+  };
+};
+
+const resetMongoStore = async (key) => {
+  await RateLimitHit.deleteOne({ key });
 };
 
 const hitMongoStore = async (key, now, windowMs) => {
@@ -69,27 +91,77 @@ export const createRateLimiter = ({
   windowMs = 15 * 60 * 1000,
   max = 20,
   message = "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút.",
+  keyGenerator = (req) => getClientIp(req),
+  skipSuccessfulRequests = false,
+  resetOnSuccess = false,
 } = {}) => {
   const hits = new Map();
 
+  const recordHit = async (key, now) => {
+    if (isMongoConnected()) {
+      try {
+        return await hitMongoStore(key, now, windowMs);
+      } catch (err) {
+        console.warn("[rateLimit] Mongo fallback:", err.message);
+        return hitMemoryStore(hits, key, now, windowMs);
+      }
+    }
+    return hitMemoryStore(hits, key, now, windowMs);
+  };
+
+  const resetHit = async (key) => {
+    hits.delete(key);
+    if (isMongoConnected()) {
+      try {
+        await resetMongoStore(key);
+      } catch {
+        // Bỏ qua lỗi reset
+      }
+    }
+  };
+
+  const checkCurrent = async (key, now) => {
+    if (isMongoConnected()) {
+      try {
+        return await readMongoStore(key, now);
+      } catch (err) {
+        console.warn("[rateLimit] Mongo read fallback:", err.message);
+        return readMemoryStore(hits, key, now);
+      }
+    }
+    return readMemoryStore(hits, key, now);
+  };
+
   return async (req, res, next) => {
+    const rawKey = keyGenerator ? keyGenerator(req) : getClientIp(req);
+    if (!rawKey) return next();
+
     const now = Date.now();
-    const ip = getClientIp(req);
-    const key = `${prefix}:${ip}`;
+    const key = `${prefix}:${rawKey}`;
 
     try {
-      let record;
-      if (isMongoConnected()) {
-        try {
-          record = await hitMongoStore(key, now, windowMs);
-        } catch (err) {
-          console.warn("[rateLimit] Mongo fallback:", err.message);
-          record = hitMemoryStore(hits, key, now, windowMs);
+      if (skipSuccessfulRequests) {
+        const current = await checkCurrent(key, now);
+        if (current && current.count >= max) {
+          const retryAfterSec = Math.max(
+            1,
+            Math.ceil((current.resetAt - now) / 1000)
+          );
+          res.set("Retry-After", String(retryAfterSec));
+          return res.status(429).json({ message });
         }
-      } else {
-        record = hitMemoryStore(hits, key, now, windowMs);
+
+        res.once("finish", () => {
+          if (res.statusCode >= 400) {
+            recordHit(key, Date.now()).catch(() => {});
+          } else if (resetOnSuccess && res.statusCode < 400) {
+            resetHit(key).catch(() => {});
+          }
+        });
+        return next();
       }
 
+      const record = await recordHit(key, now);
       if (record.count > max) {
         const retryAfterSec = Math.max(1, Math.ceil((record.resetAt - now) / 1000));
         res.set("Retry-After", String(retryAfterSec));
@@ -105,10 +177,24 @@ export const createRateLimiter = ({
 };
 
 export const loginLimiter = createRateLimiter({
-  prefix: "auth:login",
+  prefix: "auth:login:ip",
   windowMs: 15 * 60 * 1000,
   max: 20,
+  skipSuccessfulRequests: true,
   message: "Bạn thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ít phút.",
+});
+
+export const loginAccountLimiter = createRateLimiter({
+  prefix: "auth:login:acct",
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  resetOnSuccess: true,
+  keyGenerator: (req) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    return email || null;
+  },
+  message: "Tài khoản này thử đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút.",
 });
 
 export const registerLimiter = createRateLimiter({
@@ -123,4 +209,20 @@ export const googleAuthLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 20,
   message: "Bạn thao tác đăng nhập Google quá nhanh. Vui lòng thử lại sau.",
+});
+
+export const circleWriteLimiter = createRateLimiter({
+  prefix: "circles:write",
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  keyGenerator: (req) => (req.userId ? String(req.userId) : getClientIp(req)),
+  message: "Bạn thao tác vòng tròn quá nhanh. Vui lòng thử lại sau ít phút.",
+});
+
+export const shareWriteLimiter = createRateLimiter({
+  prefix: "share:write",
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  keyGenerator: (req) => (req.userId ? String(req.userId) : getClientIp(req)),
+  message: "Bạn tương tác thư viện chia sẻ quá nhanh. Vui lòng thử lại sau ít phút.",
 });

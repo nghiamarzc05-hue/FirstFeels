@@ -12,6 +12,7 @@ import {
 import { requireAuth } from "../middleware/auth.js";
 import {
   loginLimiter,
+  loginAccountLimiter,
   registerLimiter,
   googleAuthLimiter,
 } from "../middleware/rateLimit.js";
@@ -19,7 +20,7 @@ import {
 const router = express.Router();
 
 router.post("/register", registerLimiter, register);
-router.post("/login", loginLimiter, login);
+router.post("/login", loginLimiter, loginAccountLimiter, login);
 router.post("/google", googleAuthLimiter, googleLogin);
 router.get("/config", getAuthConfig);
 router.get("/me", requireAuth, getMe);
