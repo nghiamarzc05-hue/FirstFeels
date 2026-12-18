@@ -2,6 +2,7 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { revokeJti } from "../models/RevokedToken.js";
 import { isMongoConnected } from "../config/db.js";
 import { getMemoryStore, saveMemoryStore } from "../config/memoryStore.js";
 import { getJwtSecret } from "../middleware/auth.js";
@@ -11,7 +12,7 @@ const DUMMY_BCRYPT_HASH = bcrypt.hashSync("firstfeels-timing-guard", 10);
 const NEUTRAL_REGISTER_RESPONSE = {
   accepted: true,
   message:
-    "Yêu cầu đăng ký đã được tiếp nhận. Nếu email chưa có tài khoản, tài khoản mới đã sẵn sàng — vui lòng đăng nhập bằng email và mật khẩu vừa tạo.",
+    "Yêu cầu đăng ký đã được tiếp nhận. Nếu email chưa có tài khoản, tài khoản mới đã sẵn sàng để đăng nhập; nếu email đã tồn tại trước đó, mật khẩu cũ vẫn được giữ nguyên.",
 };
 
 const signToken = (userId, tokenVersion = 0) => {
@@ -20,7 +21,11 @@ const signToken = (userId, tokenVersion = 0) => {
     throw new Error("MISSING_JWT_SECRET");
   }
   return jwt.sign(
-    { userId: String(userId), tv: Number(tokenVersion || 0) },
+    {
+      userId: String(userId),
+      tv: Number(tokenVersion || 0),
+      jti: crypto.randomUUID(),
+    },
     secret,
     { expiresIn: "14d" }
   );
@@ -503,6 +508,14 @@ export const updateProfileAndSettings = async (req, res) => {
 
 export const logout = async (req, res) => {
   try {
+    const jti = req.tokenPayload?.jti ? String(req.tokenPayload.jti) : "";
+    if (jti) {
+      const expMs = Number(req.tokenPayload?.exp || 0) * 1000;
+      const expDate = Number.isFinite(expMs) && expMs > 0 ? new Date(expMs) : null;
+      await revokeJti(jti, expDate);
+      return res.status(200).json({ message: "Đã đăng xuất." });
+    }
+
     if (isMongoConnected()) {
       await User.findByIdAndUpdate(req.userId, { $inc: { tokenVersion: 1 } });
       return res.status(200).json({ message: "Đã đăng xuất." });
@@ -518,6 +531,28 @@ export const logout = async (req, res) => {
   } catch (error) {
     console.error("Lỗi logout:", error);
     return res.status(500).json({ message: "Lỗi hệ thống khi đăng xuất." });
+  }
+};
+
+export const logoutAll = async (req, res) => {
+  try {
+    if (isMongoConnected()) {
+      await User.findByIdAndUpdate(req.userId, { $inc: { tokenVersion: 1 } });
+      return res.status(200).json({ message: "Đã đăng xuất khỏi mọi thiết bị." });
+    }
+
+    const store = getMemoryStore();
+    const user = store.users.find((u) => String(u._id) === String(req.userId));
+    if (user) {
+      user.tokenVersion = Number(user.tokenVersion || 0) + 1;
+      saveMemoryStore();
+    }
+    return res.status(200).json({ message: "Đã đăng xuất khỏi mọi thiết bị." });
+  } catch (error) {
+    console.error("Lỗi logoutAll:", error);
+    return res
+      .status(500)
+      .json({ message: "Lỗi hệ thống khi đăng xuất mọi thiết bị." });
   }
 };
 

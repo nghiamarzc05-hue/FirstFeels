@@ -67,13 +67,17 @@ try {
   const passwordHash = await bcrypt.hash(password, 10);
   await users.updateOne(
     { _id: user._id },
-    { $set: { passwordHash, hasPassword: true, updatedAt: new Date() } }
+    {
+      $set: { passwordHash, hasPassword: true, updatedAt: new Date() },
+      $inc: { tokenVersion: 1 },
+    }
   );
 
   console.log(`Đã đặt mật khẩu mới cho ${email}.`);
   console.log(
     JSON.stringify({
       daCapNhat: true,
+      daThuHoiPhienCu: true,
       giuNguyenDuLieu: ["cảm xúc", "nhật ký", "chi tiêu", "Quản lý", "các user khác"],
       googleIdVanGiu: Boolean(user.googleId),
     })

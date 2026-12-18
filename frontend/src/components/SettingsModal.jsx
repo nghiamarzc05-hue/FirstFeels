@@ -12,6 +12,7 @@ export function SettingsModal({
   onChangeTheme,
   onChangeCurrency,
   onUserUpdated,
+  onLogoutAll,
   onClose,
   showToast,
 }) {
@@ -26,6 +27,7 @@ export function SettingsModal({
     user?.preferences?.region || "VN"
   );
   const [saving, setSaving] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
 
   const handleToggleBrowserReminder = async () => {
     const next = !browserReminder;
@@ -261,6 +263,31 @@ export function SettingsModal({
               />
             </div>
           </div>
+          {onLogoutAll && (
+            <div style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                className="btn-subtle"
+                disabled={loggingOutAll || saving}
+                onClick={async () => {
+                  setLoggingOutAll(true);
+                  try {
+                    await api.post("/auth/logout-all");
+                    onLogoutAll();
+                  } catch (err) {
+                    showToast(
+                      err.response?.data?.message ||
+                        "Không đăng xuất mọi thiết bị được lúc này"
+                    );
+                  } finally {
+                    setLoggingOutAll(false);
+                  }
+                }}
+              >
+                {loggingOutAll ? "Đang xử lý…" : "Đăng xuất mọi thiết bị"}
+              </button>
+            </div>
+          )}
         </div>
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>

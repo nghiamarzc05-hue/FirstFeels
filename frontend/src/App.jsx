@@ -309,10 +309,13 @@ export default function App() {
     }
   }, [activeTab, user, fetchNotifications, refreshTaskCount]);
 
-  const performLogout = () => {
+  const performLogout = ({
+    skipLogoutRequest = false,
+    toastMessage = "Đã đăng xuất khỏi tài khoản",
+  } = {}) => {
     setConfirmLogoutOpen(false);
     const activeToken = localStorage.getItem(TOKEN_KEY);
-    if (activeToken) {
+    if (activeToken && !skipLogoutRequest) {
       api
         .post(
           "/auth/logout",
@@ -343,7 +346,7 @@ export default function App() {
         }`
       );
     }
-    showToast("Đã đăng xuất khỏi tài khoản");
+    showToast(toastMessage);
   };
 
   const requestLogout = () => {
@@ -385,6 +388,12 @@ export default function App() {
             onChangeTheme={handleChangeTheme}
             onChangeCurrency={handleChangeCurrency}
             onUserUpdated={(updatedUser) => setUser(updatedUser)}
+            onLogoutAll={() =>
+              performLogout({
+                skipLogoutRequest: true,
+                toastMessage: "Đã đăng xuất khỏi mọi thiết bị",
+              })
+            }
             onClose={() => setSettingsOpen(false)}
             showToast={showToast}
           />
